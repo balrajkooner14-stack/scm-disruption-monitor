@@ -12,9 +12,11 @@ systematic trading and financial markets background.
 ## Live project
 - GitHub: https://github.com/balrajkooner14-stack/scm-disruption-monitor
 - Live URL: https://scm-disruption-monitor.vercel.app
-- Status: v5.0 live (First Light redesign + Foreglow rebrand), deployed Oct 6, 2026.
-  v5.1 (onboarding + sign-in) is built on branch feat/onboarding-and-sign-in, NOT yet
-  merged, pushed or deployed (Oct 9, 2026). See "Onboarding and auth (v5.1)".
+- Status: v5.1 live (onboarding + sign-in), deployed Oct 18, 2026 — PR #1 fast-forwarded to main
+  (5bfac84), Vercel production deploy Ready. See "Onboarding and auth (v5.1)".
+  OPEN: production email-code sign-up not yet confirmed — owner reported a successful test on Oct 18, but
+  Supabase showed no new user, sign-in or OTP request that day. Re-test with a fresh email and confirm in
+  auth.users / auth_logs before calling sign-up verified.
 
 ## Tech stack
 - Framework: Next.js 14, App Router, TypeScript
@@ -473,12 +475,14 @@ Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in on
   without ports (known limitation).
 - Env flags (Vercel, Production + Preview; unset = hidden): NEXT_PUBLIC_AUTH_GOOGLE=1, NEXT_PUBLIC_AUTH_MICROSOFT=1,
   NEXT_PUBLIC_SETUP_CALL_URL (Calendly/Cal.com link).
-- Manual setup (spec 3.2-3.7), status as of Oct 9, 2026:
+- Manual setup (spec 3.2-3.7), status as of Oct 18, 2026:
   [ ] 3.1 Product domain (until then https://scm-disruption-monitor.vercel.app)
   [~] 3.2 Supabase URL configuration — owner added http://localhost:3000/**; Site URL, production, Vercel
           preview pattern and the new domain still to add
-  [ ] 3.3 Custom SMTP via Resend (built-in sender allows 2 emails/hour — required before real users)
-  [ ] 3.4 Email templates with {{ .Token }} (Magic Link + Confirm signup) and OTP expiry 3600s
+  [~] 3.3 Custom SMTP via Resend — owner configured Oct 18 (auth config reloads seen 19:48/19:49 UTC);
+          end-to-end send not yet confirmed in logs
+  [~] 3.4 Email templates with {{ .Token }} + OTP expiry 3600s — owner configured Oct 18; same caveat.
+          The app expects a 6-digit code: "Email OTP Length" must be 6
   [ ] 3.5 Google (Google Auth Platform) and Microsoft (Entra, Supabase "Azure" provider) apps
   [x] 3.6 profiles.onboarding column — applied to the live project Oct 8, 2026
   [ ] 3.7 Vercel env vars above
@@ -1812,8 +1816,13 @@ v5.0 — First Light redesign + Foreglow rebrand (Oct 6, 2026). Presentation onl
           / 1 empty / 0 failed), GDELT timed out from Vercel (the known v4.8
           limitation, unrelated to this release).
 
-v5.1 — Onboarding + sign-in (Oct 8-9, 2026). Branch feat/onboarding-and-sign-in, one commit per phase,
-        NOT pushed. Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md.
+v5.1 — Onboarding + sign-in (Oct 8-18, 2026). Branch feat/onboarding-and-sign-in, one commit per phase.
+        Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md.
+        Shipped Oct 18: PR #1 (17 commits) fast-forwarded to main at 5bfac84; Vercel production deploy Ready.
+          Live smoke test: /, /signup, /login, /onboarding, /about, /scenarios, /profile, /auth/error,
+          /reset-password all 200 with the right titles; /signup live panel populated; provider buttons hidden
+          (flags unset); /auth/callback?next=//evil.com → /auth/error. Production deployed before the email
+          setup existed (owner's call, made knowing new users couldn't sign up until it was done).
         Phase 1: auth callback / error / reset-password, authProviders + authRouting, sign-out keys,
           lib/supabase-server.ts moved to getAll/setAll (get/set/remove are deprecated in @supabase/ssr 0.10),
           migration applied to live.
@@ -1876,6 +1885,10 @@ v5.1 — Onboarding + sign-in (Oct 8-9, 2026). Branch feat/onboarding-and-sign-i
           by eye (the window would not resize; measured 791px instead), a full keyboard-only pass, narrow widths.
 
 ## Known issues / next session notes
+- NEXT SESSION FIRST: owner re-tests email-code sign-up on production with a never-used email (ideally through
+  onboarding to First light). Then verify in Supabase: new auth.users row, last_sign_in_at set, profiles row with
+  onboarding.completedAt. That also covers the never-browser-tested signed-in onboarding save. Then push this
+  CLAUDE.md update (committed locally on main, deliberately not pushed — a push to main deploys production).
 - v5.1: the AI routes (/api/advisor etc.) still read raw inventoryDaysOnHand with no as-of decay, so their
   numbers can differ from the Inventory panel (protected files; separate decision).
 - v5.1 RESOLVED (Oct 18): region-wide supplier matching removed (country-only now); even splits are whole numbers.
