@@ -30,6 +30,7 @@ import {
   type OnboardingStep,
 } from "@/lib/onboarding"
 import { enterDemoMode } from "@/lib/demoMode"
+import { GUEST_MODE } from "@/lib/featureFlags"
 import { ui } from "@/lib/ui"
 
 // The /onboarding flow (spec 6): owns the draft, autosaves it, and routes
@@ -86,6 +87,12 @@ export default function OnboardingFlow({ events }: OnboardingFlowProps) {
   const [savingLater, setSavingLater] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const prefilled = useRef(false)
+
+  // Invite-only: no guest onboarding. Middleware already sends signed-out
+  // visitors to /login; this covers a session that ends while the page is open.
+  useEffect(() => {
+    if (!GUEST_MODE && !authLoading && !user) router.replace("/login?next=%2Fonboarding")
+  }, [authLoading, user, router])
 
   // Restore the draft after mount (localStorage isn't available on the server).
   useEffect(() => {
@@ -172,7 +179,7 @@ export default function OnboardingFlow({ events }: OnboardingFlowProps) {
   }
 
   // ── Loading ──
-  if (!draft || authLoading || !profileLoaded || alreadySetUp === undefined) {
+  if (!draft || authLoading || !profileLoaded || alreadySetUp === undefined || (!GUEST_MODE && !user)) {
     return (
       <div className="flex min-h-screen flex-col bg-paper">
         <div className="flex h-16 items-center border-b border-line bg-paper-raised px-6 sm:px-12">
@@ -205,6 +212,9 @@ export default function OnboardingFlow({ events }: OnboardingFlowProps) {
             <Link href="/profile" className={`${ui.btnPrimary} py-2.5`}>Edit my profile</Link>
             <Link href="/" className={`${ui.btnSecondary} py-2.5`}>Go to my dashboard</Link>
           </div>
+          <button type="button" onClick={() => choosePath("sample")} className={ui.btnGhost}>
+            Look around the sample company
+          </button>
         </div>
       </div>
     )
