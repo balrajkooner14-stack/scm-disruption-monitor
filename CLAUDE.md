@@ -493,6 +493,10 @@ kept in the code behind flags so it can return.
     ui.errorBox: nothing is broken.
 - Search engines: root layout metadata robots { index: false, follow: false } plus app/robots.ts (Disallow: /).
   This stays on the app PERMANENTLY, not just until launch: the marketing website is what gets indexed.
+- Site URL: lib/siteUrl.ts siteUrl() = NEXT_PUBLIC_SITE_URL (no trailing slash), else window.location.origin on the
+  client, else https://$VERCEL_PROJECT_PRODUCTION_URL on the server, else "". No code hard-codes a hostname (the
+  only one was the trade-news User-Agent). New env vars (Vercel, Production + Preview): NEXT_PUBLIC_SITE_URL,
+  NEXT_PUBLIC_WEBSITE_URL.
 
 ## Onboarding and auth (v5.1)
 Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in onboarding-reference/).

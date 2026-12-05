@@ -56,5 +56,18 @@ check("signed in /", needsProfileLookup("/", true), true);
 check("signed in /scenarios", needsProfileLookup("/scenarios", true), false);
 check("signed out /", needsProfileLookup("/", false), false);
 
+console.log("-- siteUrl: env-based, no hard-coded host --");
+const { siteUrl } = require("../.verify/siteUrl.js");
+const saved = { a: process.env.NEXT_PUBLIC_SITE_URL, b: process.env.VERCEL_PROJECT_PRODUCTION_URL };
+process.env.NEXT_PUBLIC_SITE_URL = "https://app.example.com/";
+check("NEXT_PUBLIC_SITE_URL wins, trailing slash dropped", siteUrl(), "https://app.example.com");
+delete process.env.NEXT_PUBLIC_SITE_URL;
+process.env.VERCEL_PROJECT_PRODUCTION_URL = "proj.example.app";
+check("server fallback: VERCEL_PROJECT_PRODUCTION_URL", siteUrl(), "https://proj.example.app");
+delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+check("nothing set on the server -> empty", siteUrl(), "");
+if (saved.a !== undefined) process.env.NEXT_PUBLIC_SITE_URL = saved.a;
+if (saved.b !== undefined) process.env.VERCEL_PROJECT_PRODUCTION_URL = saved.b;
+
 if (failed) { console.log(`${failed} FAILED`); process.exit(1); }
 console.log("all passed");
