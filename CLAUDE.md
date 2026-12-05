@@ -12,7 +12,9 @@ systematic trading and financial markets background.
 ## Live project
 - GitHub: https://github.com/balrajkooner14-stack/scm-disruption-monitor
 - Live URL: https://scm-disruption-monitor.vercel.app
-- Status: v5.1 live (onboarding + sign-in), deployed Oct 18, 2026 — PR #1 fast-forwarded to main
+- Status: v5.2 (invite-only access + AI limits) on branch feat/invite-only-access, PR open, NOT merged (Dec 5,
+  2026). Production is still v5.1. Before merging, do the owner steps under "Invite-only access (v5.2)".
+- v5.1 live (onboarding + sign-in), deployed Oct 18, 2026 — PR #1 fast-forwarded to main
   (5bfac84), Vercel production deploy Ready. See "Onboarding and auth (v5.1)".
   OPEN: production email-code sign-up not yet confirmed — owner reported a successful test on Oct 18, but
   Supabase showed no new user, sign-in or OTP request that day. Re-test with a fresh email and confirm in
@@ -391,7 +393,8 @@ systematic trading and financial markets background.
                                     state is memory-only, starts empty, and every Supabase/localStorage write is
                                     skipped (alerts share a module-level list so the event-based sync still works).
 
-/middleware.ts                    → Session refresh on every request (getSession). Does NOT block unauthenticated routes.
+/middleware.ts                    → v5.2: session refresh (getUser) + invite-only access rules from lib/accessRouting.ts.
+                                    Signed-out visitors to app pages → /login?next=. /api/* passes straight through.
 
 /supabase/migrations
   20261008_profiles_onboarding.sql → profiles.onboarding column (applied to live Oct 8, 2026) (v5.1)
@@ -496,6 +499,16 @@ kept in the code behind flags so it can return.
     CostImpactPanel, ImportProfileFlow) reads 401/429 with readAiRest() (lib/aiRest.ts) and shows AiRestingNote
     ("AI insights are resting. Try again in N minutes.") on paper-sunk, keeping anything already loaded. Not
     ui.errorBox: nothing is broken.
+- OWNER STEPS before merging / right after deploy (none of these can be done from code):
+  [ ] Apply supabase/migrations/20261205_ai_usage.sql in the Supabase SQL editor (the agent's Supabase connector
+      failed with "password authentication failed" on Dec 5, so it was NOT applied). Until then every instance
+      logs "usage store=memory" and limits are per instance.
+  [ ] Supabase → Authentication → Sign In / Providers: turn OFF "Allow new users to sign up". The app hides
+      sign-up, but with it on anyone can still create an account through the public Supabase API with the anon
+      key and then use the AI routes up to the per-user limits. Invites keep working with sign-ups off.
+  [ ] Set the "Invite user" and "Reset password" email templates above, and Site URL (3.2).
+  [ ] Vercel env (Production + Preview): NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_WEBSITE_URL (optional; fallback
+      https://foreglowai.com).
 - Search engines: root layout metadata robots { index: false, follow: false } plus app/robots.ts (Disallow: /).
   This stays on the app PERMANENTLY, not just until launch: the marketing website is what gets indexed.
 - Site URL: lib/siteUrl.ts siteUrl() = NEXT_PUBLIC_SITE_URL (no trailing slash), else window.location.origin on the
@@ -1955,7 +1968,44 @@ v5.1 — Onboarding + sign-in (Oct 8-18, 2026). Branch feat/onboarding-and-sign-
           profiles.onboarding were not exercised in a browser — agent cannot create accounts), the 1280×800 fit
           by eye (the window would not resize; measured 791px instead), a full keyboard-only pass, narrow widths.
 
+v5.2 — Invite-only access + AI cost limits (Dec 5, 2026). Branch feat/invite-only-access, one commit per item,
+        PR opened, not merged. See "Invite-only access (v5.2)" for the design.
+        Items: (1) PUBLIC_SIGNUP / GUEST_MODE flags, AUTH.emailCode off; (2) middleware access rules; (3) password-
+          first /login with Request a demo; (4) /auth/confirm + /auth/set-password; (5) guest mode off, sample
+          company kept for signed-in users (navbar button + "already set up" notice); (6) AI routes 401 without a
+          session, per-user + global limits counting real model calls only, calm "resting" UI; (7) /profile save
+          sets onboarding.completedAt; (8) reorder banner shows the cards' days of cover (shared daysOfCover —
+          it printed the order quantity before); (9) noindex + robots.txt; (10) env-based site URL.
+        Environment note: this Mac had no git/Node at the start; Xcode CLT was installed by the owner, Node 22.23.5
+          (~/.local/node) and gh 2.106.1 (~/.local/bin) by the agent, and node_modules reinstalled with npm ci (it
+          had been installed on Apple Silicon; @next/swc-darwin-x64 was missing). core.fileMode=false set for the
+          repo (the copied tree showed 177 mode-only changes).
+        Verified: lint (3 pre-existing warnings), verify and build after every item; new harnesses
+          verify-access-routing.js, verify-ai-limits.js, verify-inventory-cover.js plus additions to
+          verify-auth-routing.js and verify-onboarding.js. `next start`: all 8 AI routes 401 signed out with the log
+          line, market-data/tariff-lookup 200, every app page 307 → /login?next=, /signup → /login, bad invite token
+          → /auth/error, robots.txt Disallow: /, noindex meta. Browser (Chrome, dev server): signed-out redirect,
+          wrong-password copy, Show/Hide, owner's own password sign-in (typed by the owner) landing on next=, the
+          dashboard with real data (banner 8/18/0/12 d == cards), sample mode from the navbar and exit, and with
+          perUserPerHour temporarily 2: Advisor, chat, event brief and the radar show the calm note, brief and map
+          stay, no error boxes, no console errors, scenario/cost-estimate/import-profile 429 with Retry-After.
+          That test found the per-route fallback store bug (fixed, see aiGuard globalThis note).
+        NOT verified: the ai_usage table path (migration not applied), invite → set-password end to end, password
+          reset through /auth/confirm, ScenarioPlanner/CostImpactPanel/ImportProfileFlow notes in the browser (their
+          routes were checked by fetch), narrow widths.
+
 ## Known issues / next session notes
+- v5.2: before merging feat/invite-only-access, do the OWNER STEPS in "Invite-only access (v5.2)" (migration,
+  disable public sign-ups in Supabase, email templates + Site URL, env vars). The invite → set-password flow has
+  NOT been run end to end (needs the template + a real invite).
+- v5.2 found, not fixed (pre-existing): Gemini cache keys in lib/gemini.ts callers are not per user. Advisor/
+  analyze/radar key on profile.updatedAt (practically unique), but cost-estimate keys on supplier.id + event url
+  and import-profile on fileName + first 50 chars, so two accounts with colliding supplier ids or identical files
+  could be served each other's cached result. Now that every caller is a known user, adding the user id to those
+  keys is a small follow-up (protected file; needs authorization).
+- v5.2: the ai_usage_reserve() SQL function is callable by any signed-in user directly (only an anon key exists),
+  so a user could pass their own limits; the hard ceilings in the function cap the damage (500/day per user).
+  Adding SUPABASE_SERVICE_ROLE_KEY and revoking authenticated execute would close it.
 - NEXT SESSION FIRST: owner re-tests email-code sign-up on production with a never-used email (ideally through
   onboarding to First light). Then verify in Supabase: new auth.users row, last_sign_in_at set, profiles row with
   onboarding.completedAt. That also covers the never-browser-tested signed-in onboarding save. Then push this
