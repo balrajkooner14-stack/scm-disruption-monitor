@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import Logo from "@/components/ui/Logo"
+import { useAuth } from "@/hooks/useAuth"
 import { useCompanyProfile } from "@/hooks/useCompanyProfile"
+import { GUEST_MODE } from "@/lib/featureFlags"
 import { enterDemoMode, isDemoMode } from "@/lib/demoMode"
 import { ui } from "@/lib/ui"
 
@@ -14,6 +16,7 @@ export default function ProfilePromptModal() {
   // key: signed-in profiles live in Supabase, and since v5.1 a leftover guest
   // copy can sit in that key for an account that has no profile yet.
   const { profile, isLoaded } = useCompanyProfile()
+  const { user, isLoading: authLoading } = useAuth()
   const [dismissed, setDismissed] = useState(true)
 
   useEffect(() => {
@@ -34,6 +37,9 @@ export default function ProfilePromptModal() {
   }
 
   if (!isLoaded || profile || dismissed) return null
+  // Invite-only: signed-out visitors can't reach the dashboard (middleware), so
+  // the modal is only ever for a signed-in account without a profile.
+  if (!GUEST_MODE && (authLoading || !user)) return null
 
   return (
     <div className="fixed inset-0 bg-ink/40 z-50 flex items-start justify-center px-4">
@@ -67,7 +73,7 @@ export default function ProfilePromptModal() {
         </div>
 
         <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-ink-3">No account required to try it.</p>
+          <p className="text-xs text-ink-3">{GUEST_MODE ? "No account required to try it." : ""}</p>
           <button type="button" onClick={dismiss} className={`${ui.btnGhost} text-xs`}>
             Not now
           </button>

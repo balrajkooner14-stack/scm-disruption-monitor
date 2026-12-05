@@ -25,6 +25,13 @@
     "../lib/sampleProfile.ts",
     "../lib/demoMode.ts",
     "../lib/guestCarryOver.ts",
-    "../lib/inventoryRisk.ts"
+    "../lib/inventoryRisk.ts",
+    "../lib/accessRouting.ts",
+    "../lib/featureFlags.ts",
+    "../lib/authProviders.ts",
+    "../lib/aiLimits.ts",
+    "../lib/aiRest.ts",
+    "../lib/gemini.ts",
+    "../lib/siteUrl.ts"
   ]
 }

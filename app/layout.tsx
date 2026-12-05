@@ -27,6 +27,9 @@ export const metadata: Metadata = {
     template: `%s | ${BRAND.name}`,
   },
   description: BRAND.description,
+  // The app is never indexed, permanently: the marketing website is what
+  // search engines should find. Pairs with app/robots.ts (disallow all).
+  robots: { index: false, follow: false },
 };
 
 // First Light is light-only: keep native form controls light even when the

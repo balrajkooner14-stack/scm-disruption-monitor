@@ -15,7 +15,8 @@ export default function AuthErrorPage() {
           <h1 className={ui.h2}>That sign-in link didn&apos;t work</h1>
           <p className={ui.body}>
             It may have expired or already been used. Corporate email scanners sometimes open
-            links before you do.
+            links before you do. If it was an invite, ask the person who invited you to send a
+            new one.
           </p>
         </div>
         <Link href="/login" className={`${ui.btnPrimary} w-full py-3`}>

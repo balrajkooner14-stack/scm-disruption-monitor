@@ -366,7 +366,17 @@ check("edited reorder point leaves reorderPointDefaulted", changed.reorderPointD
 check("entered lead time leaves leadTimeUnknown", changed.leadTimeUnknown, []);
 check("changed markets are no longer 'derived'", changed.primaryMarketsDerived, false);
 check("ports and role saved", [changed.entryPorts, changed.role], [["ny-nj"], "planning"]);
-check("pre-v5.1 profile (no extras) gets dates without other flags", Object.keys(extrasAfterProfileSave({ extras: null, before: beforeP, after: beforeP, asOfEdits: {}, now: nowSave })).sort(), ["inventoryAsOf", "inventoryUnknown", "leadTimeUnknown", "reorderPointDefaulted", "version"]);
+check("pre-v5.1 profile (no extras) gets dates without other flags", Object.keys(extrasAfterProfileSave({ extras: null, before: beforeP, after: beforeP, asOfEdits: {}, now: nowSave })).sort(), ["completedAt", "inventoryAsOf", "inventoryUnknown", "leadTimeUnknown", "reorderPointDefaulted", "version"]);
+
+console.log("-- v5.2: a /profile save with a supplier completes setup --");
+const partWay = { ...baseX, path: "manual", startedAt: "2026-10-01T09:00:00.000Z", entryPorts: ["la-lb"], role: "procurement", morningEmail: true };
+const completed = extrasAfterProfileSave({ extras: partWay, before: beforeP, after: beforeP, asOfEdits: {}, now: nowSave });
+check("part-way setup gets completedAt", completed.completedAt, nowSave.toISOString());
+check("other extras untouched", [completed.path, completed.startedAt, completed.entryPorts, completed.role, completed.morningEmail, completed.primaryMarketsDerived], ["manual", "2026-10-01T09:00:00.000Z", ["la-lb"], "procurement", true, true]);
+check("existing completedAt never overwritten", extrasAfterProfileSave({ extras: { ...partWay, completedAt: "2026-10-02T00:00:00.000Z" }, before: beforeP, after: beforeP, asOfEdits: {}, now: nowSave }).completedAt, "2026-10-02T00:00:00.000Z");
+check("no suppliers -> not marked complete", extrasAfterProfileSave({ extras: partWay, before: beforeP, after: { ...beforeP, suppliers: [] }, asOfEdits: {}, now: nowSave }).completedAt, undefined);
+check("checklist: 'Finish setting up' done after the save", computeChecklist(beforeP, completed, { emailBrief: false, teams: false }).find(i => i.id === "finish-onboarding").done, true);
+check("checklist: still open before it", computeChecklist(beforeP, partWay, { emailBrief: false, teams: false }).find(i => i.id === "finish-onboarding").done, false);
 
 if (failed) { console.log(`${failed} FAILED`); process.exit(1); }
 console.log("all passed");

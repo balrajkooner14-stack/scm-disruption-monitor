@@ -6,6 +6,8 @@ import { useCompanyProfile } from "@/hooks/useCompanyProfile"
 import { useAuth } from "@/hooks/useAuth"
 import Logo from "@/components/ui/Logo"
 import { ui } from "@/lib/ui"
+import { PUBLIC_SIGNUP } from "@/lib/featureFlags"
+import { enterDemoMode, isDemoMode } from "@/lib/demoMode"
 
 const AI_STATUS = {
   live: { dot: "bg-moss", label: "AI live" },
@@ -20,6 +22,9 @@ export default function Navbar() {
   const [aiStatus, setAiStatus] = useState<"live" | "cached" | "error">("live")
   const { profile, isLoaded } = useCompanyProfile()
   const { user, signOut } = useAuth()
+  // sessionStorage, so read after mount
+  const [demo, setDemo] = useState(true)
+  useEffect(() => setDemo(isDemoMode()), [])
 
   useEffect(() => {
     setNow(new Date())
@@ -77,6 +82,18 @@ export default function Navbar() {
 
           {user ? (
             <div className="hidden md:flex items-center gap-2">
+              {!demo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    enterDemoMode()
+                    window.location.assign("/")
+                  }}
+                  className={ui.btnGhost}
+                >
+                  Sample company
+                </button>
+              )}
               <span className="text-[13px] text-ink-3">{user.email?.split("@")[0]}</span>
               <button onClick={signOut} className={ui.btnGhost}>
                 Sign out
@@ -87,9 +104,11 @@ export default function Navbar() {
               <Link href="/login" className={ui.btnSecondary}>
                 Sign in
               </Link>
-              <Link href="/signup" className={ui.btnPrimary}>
-                Sign up
-              </Link>
+              {PUBLIC_SIGNUP && (
+                <Link href="/signup" className={ui.btnPrimary}>
+                  Sign up
+                </Link>
+              )}
             </div>
           )}
         </div>

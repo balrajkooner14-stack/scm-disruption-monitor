@@ -10,6 +10,7 @@ import { EXTRAS_STORAGE_KEY } from "@/lib/onboarding"
 import { PROFILE_STORAGE_KEY } from "@/lib/profile"
 import { CARRYOVER_DISMISSED_PREFIX, decideCarryOver, type CarryOverDecision } from "@/lib/guestCarryOver"
 import { ui } from "@/lib/ui"
+import { GUEST_MODE } from "@/lib/featureFlags"
 
 // One-time offer to move a guest setup into a newly signed-in account that
 // has no profile (v5.1). Shown on /onboarding and the dashboard; only an
@@ -35,7 +36,12 @@ function readStorage(): {
   }
 }
 
+// Guest setups only exist with GUEST_MODE on; invite-only never offers one.
 export default function GuestCarryOverPrompt() {
+  return GUEST_MODE ? <GuestCarryOverPromptInner /> : null
+}
+
+function GuestCarryOverPromptInner() {
   const router = useRouter()
   const { user, isLoading: authLoading } = useAuth()
   const { profile, isLoaded, saveProfile } = useCompanyProfile()

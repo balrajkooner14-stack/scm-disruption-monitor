@@ -182,6 +182,30 @@ const SAFETY_STOCK_DAYS: Record<RiskLevel, number> = {
   unknown: 14,
 }
 
+/**
+ * Days of stock cover left for a product: the as-of-adjusted figure
+ * calculateInventoryRisk() computed (counted from the product's own stock
+ * date when one is recorded). The single source for the big number on each
+ * Inventory card AND the reorder banner, so the two can never disagree.
+ * (v5.2: the banner used to print recommendedOrderQty, the days of supply to
+ * ORDER, which read as cover: "57 d" next to a card showing 18.)
+ */
+export function daysOfCover(product: ProductRisk): number {
+  return product.daysRemaining
+}
+
+/** The Overview reorder banner: critical products and their days of cover. */
+export function reorderBanner(products: ProductRisk[]): {
+  items: { productId: string; productName: string; daysOfCover: number }[]
+  compoundingDisruption: boolean
+} {
+  const critical = products.filter(p => p.riskLevel === "critical")
+  return {
+    items: critical.map(p => ({ productId: p.productId, productName: p.productName, daysOfCover: daysOfCover(p) })),
+    compoundingDisruption: critical.some(p => p.hasActiveDisruption),
+  }
+}
+
 export function calculateOrderRecommendation(
   product: ProductRisk,
 ): OrderRecommendation | null {

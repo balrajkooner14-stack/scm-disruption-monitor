@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react"
 import { useCompanyProfile } from "@/hooks/useCompanyProfile"
 import { ui } from "@/lib/ui"
+import AiRestingNote from "@/components/AiRestingNote"
+import { readAiRest, type AiRest } from "@/lib/aiRest"
 
 interface AIInsightPanelProps {
   headlines: string[]
@@ -16,7 +18,7 @@ interface AIInsightPanelProps {
   totalCount?: number
 }
 
-type Status = "loading" | "success" | "error"
+type Status = "loading" | "success" | "error" | "resting"
 
 // The API returns "Title: body text" strings. Split on the first ": " when
 // the part before it is short enough to be a title; otherwise it's all body.
@@ -45,6 +47,7 @@ export default function AIInsightPanel({
   const [summary, setSummary] = useState<string[]>([])
   const [status, setStatus] = useState<Status>("loading")
   const [isStale, setIsStale] = useState(false)
+  const [rest, setRest] = useState<AiRest | null>(null)
   const { profile, isLoaded } = useCompanyProfile()
 
   useEffect(() => {
@@ -58,6 +61,14 @@ export default function AIInsightPanel({
           body: JSON.stringify({ headlines, profile }),
         })
 
+        const resting = await readAiRest(res)
+        if (resting) {
+          // Keep a summary already on screen; otherwise show the calm note.
+          setRest(resting)
+          setStatus(prev => (prev === "success" ? prev : "resting"))
+          return
+        }
+
         if (!res.ok) {
           setStatus("error")
           onStatusChange?.("error")
@@ -67,6 +78,7 @@ export default function AIInsightPanel({
         const data = await res.json()
 
         if (data.summary && data.summary.length > 0) {
+          setRest(null)
           setSummary(data.summary)
           setIsStale(!!data.isStale)
           setStatus("success")
@@ -121,6 +133,22 @@ export default function AIInsightPanel({
           {[1, 2, 3].map((i) => (
             <div key={i} className={`${ui.skeleton} h-4`} style={{ width: `${70 + i * 10}%` }} />
           ))}
+        </div>
+      </section>
+    )
+  }
+
+  if (status === "resting" && rest) {
+    return (
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-7 border-b border-line">
+        <div className="lg:col-span-4 flex flex-col gap-2.5">
+          <p className={ui.eyebrow}>Today&apos;s brief · {dateLabel}</p>
+          <h1 className="font-serif text-[40px] leading-[1.1] font-normal text-ink">
+            {firstSentence} {secondSentence}
+          </h1>
+        </div>
+        <div className="lg:col-start-6 lg:col-span-7 self-start">
+          <AiRestingNote rest={rest} />
         </div>
       </section>
     )

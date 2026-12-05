@@ -9,8 +9,9 @@ import { ui } from "@/lib/ui"
 
 const MIN_LENGTH = 8
 
-// Reached via /auth/callback?next=/reset-password after a recovery email: the
-// callback has already exchanged the recovery code, so a session exists here.
+// Reached from a recovery email, via /auth/confirm?type=recovery&next=/reset-password
+// (token-hash template, CLAUDE.md) or the older /auth/callback?next=/reset-password
+// (PKCE code). Either way a session already exists here.
 export default function ResetPasswordPage() {
   const { user, isLoading } = useAuth()
   const supabase = useMemo(() => createClient(), [])

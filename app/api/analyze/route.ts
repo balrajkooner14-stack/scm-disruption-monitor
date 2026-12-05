@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { callGeminiWithRetry } from "@/lib/gemini"
+import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 
 export const maxDuration = 30
 
 export async function POST(request: Request) {
+  // Signed-in only, with per-user and global limits on real model calls (lib/aiGuard.ts).
+  const gate = await requireAiUser("analyze")
+  if (!gate.ok) return gate.response
+
   try {
     const body = await request.json()
     const headlines: string[] = body.headlines ?? []
@@ -62,6 +67,7 @@ ${headlines.join("\n")}`
       staleCacheDurationMs: 60 * 60 * 1000,
       thinkingBudget: 0,
       prompt,
+      usage: gate.usage,
     })
 
     const bullets = responseText
@@ -87,6 +93,8 @@ ${headlines.join("\n")}`
     return NextResponse.json({ summary: finalBullets, isStale })
 
   } catch (error) {
+    const limited = aiLimitResponse(error)
+    if (limited) return limited
     console.error("[API/analyze] Gemini error:", error)
     return NextResponse.json(
       { summary: [], error: "Analysis failed" },

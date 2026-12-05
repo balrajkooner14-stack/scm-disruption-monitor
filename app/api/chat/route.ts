@@ -2,10 +2,16 @@ import { NextRequest } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { geminiClient, isRateLimitError } from "@/lib/gemini"
+import { requireAiUser, reserveStreamingCall } from "@/lib/aiGuard"
 
 export const maxDuration = 30
 
 export async function POST(req: NextRequest) {
+  // Signed-in only, with per-user and global limits (lib/aiGuard.ts). Every
+  // request here is a real model call (no cache), so it is reserved up front.
+  const gate = await requireAiUser("chat")
+  if (!gate.ok) return gate.response
+
   try {
     const body = await req.json()
     const { messages, profile, events } = body as {
@@ -72,6 +78,9 @@ specifically helpful. Write like a knowledgeable colleague, not a report.`
     }))
 
     const lastMessage = messages[messages.length - 1]
+
+    const limited = await reserveStreamingCall(gate.usage)
+    if (limited) return limited
 
     // Retry loop with exponential backoff for rate limit errors
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

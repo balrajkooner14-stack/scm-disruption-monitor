@@ -10,6 +10,8 @@ import {
   getDaysSinceDate,
   getInventoryBarColor,
   calculateOrderRecommendation,
+  daysOfCover,
+  reorderBanner,
   ProductRisk,
   RiskLevel,
 } from "@/lib/inventoryRisk"
@@ -135,14 +137,11 @@ export default function InventoryRiskPanel({ events }: InventoryRiskPanelProps) 
     )
   }
 
-  const criticalProducts = snapshot.products.filter(p => p.riskLevel === "critical")
-  const reorderDetail = criticalProducts
-    .map(p => {
-      const rec = calculateOrderRecommendation(p)
-      return rec ? `${p.productName} ${rec.recommendedOrderQty} d` : p.productName
-    })
-    .join(" · ")
-  const compoundingDisruption = criticalProducts.some(p => p.hasActiveDisruption)
+  // Same days-of-cover figure as each card (lib/inventoryRisk.ts daysOfCover).
+  const banner = reorderBanner(snapshot.products)
+  const criticalProducts = banner.items
+  const reorderDetail = criticalProducts.map(p => `${p.productName} ${p.daysOfCover} d`).join(" · ")
+  const compoundingDisruption = banner.compoundingDisruption
 
   return (
     <section className="space-y-4">
@@ -165,7 +164,7 @@ export default function InventoryRiskPanel({ events }: InventoryRiskPanelProps) 
               {criticalProducts.length} product{criticalProducts.length > 1 ? "s" : ""} need{criticalProducts.length > 1 ? "" : "s"} a reorder today
             </p>
             <p className="text-sm text-[#6E2A10]">
-              {reorderDetail} of supply
+              {reorderDetail} of cover left
               {compoundingDisruption && " · active disruption in a supplier region compounds the risk"}
             </p>
           </div>
@@ -254,7 +253,7 @@ function ProductRiskCard({
 
       <div className="flex items-baseline gap-2">
         <span className={`font-serif text-[44px] leading-none ${DAYS_CLASS[product.riskLevel]}`}>
-          {product.daysRemaining}
+          {daysOfCover(product)}
         </span>
         <span className="text-sm text-ink-2">days of cover left</span>
       </div>
