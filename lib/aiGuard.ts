@@ -18,8 +18,15 @@ import {
 // migration isn't applied) this instance falls back to in-memory counting and
 // says so in the log line.
 
-const memoryStore = createMemoryUsageStore()
-let warnedMemory = false
+// Each route is bundled with its own copy of this module, so a plain
+// module-level store would count per route. Keep one per process on
+// globalThis so every AI route in the instance shares it. (Separate serverless
+// instances still don't share — that is what the Supabase table is for.)
+const shared = globalThis as typeof globalThis & {
+  __foreglowAiUsage?: { store: ReturnType<typeof createMemoryUsageStore>; warned: boolean }
+}
+shared.__foreglowAiUsage ??= { store: createMemoryUsageStore(), warned: false }
+const fallback = shared.__foreglowAiUsage
 
 type Store = "supabase" | "memory"
 
@@ -91,11 +98,11 @@ export async function requireAiUser(route: string): Promise<AiGate> {
       if (!result) throw new Error("unexpected ai_usage_reserve result")
     } catch (err) {
       store = "memory"
-      if (!warnedMemory) {
-        warnedMemory = true
+      if (!fallback.warned) {
+        fallback.warned = true
         console.warn(`[AI] usage store=memory (per instance) — Supabase ai_usage_reserve failed: ${(err as Error).message}`)
       }
-      result = memoryStore.reserve(uid, AI_LIMITS)
+      result = fallback.store.reserve(uid, AI_LIMITS)
     }
     if (!result.ok) throw new AiLimitError(result)
   }

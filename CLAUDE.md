@@ -483,8 +483,13 @@ kept in the code behind flags so it can return.
     500/day per user, 10,000 global) because any signed-in user could call it directly; raise them there if
     AI_LIMITS ever goes higher. A real fix would be a service-role key so only the server can call it.
   - Fallback: if the RPC fails (e.g. migration not applied), that instance counts in memory and logs
-    "[AI] usage store=memory (per instance)" once. In-memory counts are per serverless instance and reset on a cold
-    start.
+    "[AI] usage store=memory (per instance)" once. The store lives on globalThis (__foreglowAiUsage): each route
+    bundles its own copy of lib/aiGuard.ts, and a module-level store counted per ROUTE (found in browser testing:
+    analyze and radar each counted 1, so a limit of 2 never tripped). In-memory counts are still per serverless
+    instance and reset on a cold start.
+  - Dev-server note: `next dev` recompiles API routes on demand, which wipes that route's Gemini cache
+    (lib/gemini.ts is module-level), so a remounted card can make a real (counted) call in dev where a warm
+    production instance would get a cache hit.
   - Logs: one line per AI request: [AI] route=<r> user=<uuid|-> outcome=cache_hit|joined_in_flight|model_call
     (store=supabase|memory)|stale_cache|limited|unauthorized.
   - UI: every AI panel (AIInsightPanel, AIRiskRadarCard, AIAdvisor, EventBriefPanel, AIChatPanel, ScenarioPlanner,
