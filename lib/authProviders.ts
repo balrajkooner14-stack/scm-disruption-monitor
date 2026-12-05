@@ -4,7 +4,9 @@
 export const AUTH = {
   google: process.env.NEXT_PUBLIC_AUTH_GOOGLE === "1",
   microsoft: process.env.NEXT_PUBLIC_AUTH_MICROSOFT === "1",
-  emailCode: true,
+  // 6-digit email-code sign-in. Off for invite-only access: invited users set a
+  // password instead. The code path in AuthPanel is kept; set true to show it.
+  emailCode: false,
 } as const
 
 // Calendly/Cal.com link. Empty means every "Book a setup call" link is hidden.
