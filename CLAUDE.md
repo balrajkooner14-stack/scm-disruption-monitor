@@ -434,6 +434,37 @@ systematic trading and financial markets background.
                         "Factory"/"Customer"-labeled sheet with dollar inventory metrics doesn't get force-fit
                         into product lines just because it has On Hand $/Usage $ columns.
 
+## Invite-only access (v5.2)
+Branch feat/invite-only-access. Customers get an account only when invited (Supabase dashboard → Authentication →
+Users → "Invite user"; later an admin page). Demo requests go through the marketing website. Public self-serve is
+kept in the code behind flags so it can return.
+- Flags: lib/featureFlags.ts PUBLIC_SIGNUP = false (true restores /signup and its links), GUEST_MODE = false (true
+  restores using the app without an account). lib/authProviders.ts AUTH.emailCode = false (6-digit code path kept,
+  hidden). WEBSITE_URL = NEXT_PUBLIC_WEBSITE_URL || "https://foreglowai.com".
+- Routing (middleware.ts, rules in lib/accessRouting.ts, covered by scripts/verify-access-routing.js): signed-out
+  visitors to any app page → /login?next=<path> (relative only; "/" → plain /login). Signed in: /login (and /signup)
+  → next= or profile-based landing; / with no profile → /onboarding unless the foreglow_demo cookie is set (sample
+  mode). /signup → /login while PUBLIC_SIGNUP is false. Always reachable: /login, /auth/*, /reset-password, /terms,
+  /privacy, /api/*, robots.txt, static files. /about now requires sign-in too. Middleware uses getAll/setAll +
+  getUser and only queries profiles for /, /login, /signup. /api/* returns early (no auth call).
+- Sample mode sets a session cookie foreglow_demo=1 alongside the sessionStorage flag (lib/demoMode.ts) purely so
+  middleware can see it. It holds no data and is cleared by exitDemoMode (also on sign-out).
+- /login: email + password by default, Show/Hide (components/auth/PasswordInput.tsx), Forgot password (reset email),
+  plain errors ("That email and password don't match."), "Don't have access? Request a demo" → WEBSITE_URL in the
+  SAME tab (deliberate exception to the target="_blank" rule). Live events panel kept.
+- Accept invite: /auth/confirm (route handler, Supabase SSR token-hash pattern): token_hash + type (allowlisted by
+  parseEmailLinkType) + next → verifyOtp({ type, token_hash }) → next (safeNextPath) or postAuthPath; failure →
+  /auth/error. /auth/set-password: "Welcome to Foreglow. Set a password to finish setting up your account.",
+  password + confirm (min 8, show/hide), updateUser({ password }), then postAuthPath (no profile → /onboarding).
+- SUPABASE EMAIL TEMPLATES THE OWNER MUST SET (Authentication → Emails):
+  - "Invite user":
+      <h2>You're invited to Foreglow</h2><p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/auth/set-password">Accept your invite</a></p>
+  - "Reset password": same route, type=recovery&next=/reset-password, e.g.
+      <h2>Reset your Foreglow password</h2><p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password">Choose a new password</a></p>
+  - {{ .SiteURL }} is Authentication → URL Configuration → Site URL. It must be the production URL (still open
+    under 3.2 below), otherwise invite links point at the default localhost:3000.
+  - /auth/callback stays for OAuth and for any reset email still on the default (PKCE) template.
+
 ## Onboarding and auth (v5.1)
 Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in onboarding-reference/).
 - Routes: /signup and /login (AuthScreen: Google + Microsoft behind env flags, 6-digit email code via
