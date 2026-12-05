@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { callGeminiWithRetry, GroundingSource } from "@/lib/gemini"
+import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 
 export interface RadarFinding {
   name: string
@@ -17,6 +18,10 @@ export interface StructuralRiskRadarResponse {
 }
 
 export async function POST(req: NextRequest) {
+  // Signed-in only, with per-user and global limits on real model calls (lib/aiGuard.ts).
+  const gate = await requireAiUser("structural-risk-radar")
+  if (!gate.ok) return gate.response
+
   try {
     const body = await req.json()
     const { profile } = body as { profile: CompanyProfile }
@@ -92,6 +97,7 @@ Respond ONLY with the raw JSON array. No markdown, no backticks, no preamble.`
       thinkingBudget: 0,
       enableGoogleSearch: true,
       prompt,
+      usage: gate.usage,
     })
 
     const cleaned = text
@@ -117,6 +123,8 @@ Respond ONLY with the raw JSON array. No markdown, no backticks, no preamble.`
 
     return NextResponse.json(response)
   } catch (error) {
+    const limited = aiLimitResponse(error)
+    if (limited) return limited
     console.error("Structural risk radar API error:", error)
     return NextResponse.json(
       { error: "Failed to generate structural risk radar" },

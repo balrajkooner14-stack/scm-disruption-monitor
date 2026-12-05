@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai"
+import { isAiLimitError } from "@/lib/aiLimits"
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! })
 
@@ -18,6 +19,17 @@ const persistentCache = new Map<string, {
   isStale: boolean
 }>()
 
+// What happened to one AI request, for the per-call log line (lib/aiGuard.ts).
+// Only "model_call" counts against the limits.
+export type AiUsageOutcome = "cache_hit" | "joined_in_flight" | "model_call" | "stale_cache" | "limited"
+
+// Usage accounting hooks (v5.2, lib/aiGuard.ts). reserve() runs only when a
+// real model call is about to happen and throws AiLimitError past a limit.
+export interface AiUsageHooks {
+  reserve(): Promise<void>
+  log(outcome: AiUsageOutcome): void
+}
+
 export interface GeminiCallOptions {
   model?: string
   cacheKey: string
@@ -36,6 +48,8 @@ export interface GeminiCallOptions {
    * instructions only, never a schema/function-calling tool.
    */
   enableGoogleSearch?: boolean
+  /** Per-user limits + logging. Cache hits and in-flight joins never call reserve(). */
+  usage?: AiUsageHooks
 }
 
 export function isRateLimitError(error: unknown): boolean {
@@ -63,6 +77,7 @@ export async function callGeminiWithRetry(
     maxRetries = 3,
     prompt,
     enableGoogleSearch = false,
+    usage,
   } = options
 
   const now = Date.now()
@@ -70,6 +85,7 @@ export async function callGeminiWithRetry(
   // Return fresh cache immediately
   const cached = persistentCache.get(cacheKey)
   if (cached && now - cached.timestamp < cacheDurationMs) {
+    usage?.log("cache_hit")
     return { result: cached.result, sources: cached.sources, fromCache: true, isStale: false }
   }
 
@@ -78,15 +94,22 @@ export async function callGeminiWithRetry(
   if (existingRequest) {
     try {
       const { result, sources } = await existingRequest
+      usage?.log("joined_in_flight")
       return { result, sources, fromCache: true, isStale: false }
     } catch {
       // If in-flight request failed, fall through to try ourselves
     }
   }
 
-  const requestPromise = makeGeminiCallWithRetry(
-    ai, model, prompt, thinkingBudget, maxRetries, cacheKey, enableGoogleSearch
-  )
+  // The reservation sits inside the in-flight promise so that concurrent
+  // identical requests join one reserved call instead of each reserving.
+  const requestPromise = (async () => {
+    if (usage) {
+      await usage.reserve()
+      usage.log("model_call")
+    }
+    return modelCaller(ai, model, prompt, thinkingBudget, maxRetries, cacheKey, enableGoogleSearch)
+  })()
 
   inFlightRequests.set(cacheKey, requestPromise)
 
@@ -106,12 +129,15 @@ export async function callGeminiWithRetry(
   } catch (error) {
     inFlightRequests.delete(cacheKey)
 
-    // Serve stale cache on failure
+    // Serve stale cache on failure — including a usage limit: a cached answer
+    // costs nothing, so it stays available past the limit.
     if (cached && now - cached.timestamp < staleCacheDurationMs) {
+      if (isAiLimitError(error)) usage?.log("stale_cache")
       console.log(`[Gemini] Rate limited — serving stale cache for ${cacheKey}`)
       return { result: cached.result, sources: cached.sources, fromCache: true, isStale: true }
     }
 
+    if (isAiLimitError(error)) usage?.log("limited")
     throw error
   }
 }
@@ -169,6 +195,15 @@ async function makeGeminiCallWithRetry(
   }
 
   throw lastError ?? new Error("Gemini call failed after retries")
+}
+
+type ModelCaller = typeof makeGeminiCallWithRetry
+let modelCaller: ModelCaller = makeGeminiCallWithRetry
+
+// Test seam for scripts/verify-ai-limits.js only: swaps the network call for a
+// stub so cache-hit vs model-call counting can be checked offline.
+export function __setModelCallerForVerify(fn: ModelCaller | null): void {
+  modelCaller = fn ?? makeGeminiCallWithRetry
 }
 
 // Exported for streaming routes that cannot use the standard retry wrapper

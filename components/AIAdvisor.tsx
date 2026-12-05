@@ -9,6 +9,8 @@ import type { AdvisorResponse, Recommendation } from "@/app/api/advisor/route"
 import type { BriefData } from "@/lib/generateBrief"
 import CostImpactPanel from "@/components/CostImpactPanel"
 import { ui } from "@/lib/ui"
+import AiRestingNote from "@/components/AiRestingNote"
+import { readAiRest, type AiRest } from "@/lib/aiRest"
 
 interface AIAdvisorProps {
   events: ScoredEvent[]
@@ -51,6 +53,8 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [lastFetched, setLastFetched] = useState<Date | null>(null)
   const [costPanelOpenId, setCostPanelOpenId] = useState<string | null>(null)
+  // 401/429 from the AI route: a calm note; any recommendations already loaded stay.
+  const [rest, setRest] = useState<AiRest | null>(null)
 
   const fetchRecommendations = async () => {
     if (!profile) return
@@ -76,8 +80,14 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
           healthSummary: healthSummary || "No supplier performance data logged yet.",
         }),
       })
+      const resting = await readAiRest(res)
+      if (resting) {
+        setRest(resting)
+        return
+      }
       if (!res.ok) throw new Error("Failed to fetch recommendations")
       const data: AdvisorResponse = await res.json()
+      setRest(null)
       setAdvisorData(data)
       setLastFetched(new Date())
       onRecsLoaded?.(
@@ -139,6 +149,16 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
     )
   }
 
+  // Resting (limit reached or signed out) with nothing loaded yet
+  if (rest && !advisorData) {
+    return (
+      <section className={`${ui.card} space-y-3`}>
+        <p className={ui.eyebrow}>AI advisor</p>
+        <AiRestingNote rest={rest} />
+      </section>
+    )
+  }
+
   // Error state
   if (error) {
     return (
@@ -173,6 +193,8 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
           Refresh
         </button>
       </div>
+
+      {rest && <AiRestingNote rest={rest} />}
 
       {advisorData.isStale && (
         <p className={`${ui.meta} flex items-center gap-2`}>

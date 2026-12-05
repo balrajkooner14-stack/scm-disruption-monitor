@@ -6,6 +6,8 @@ import { useCompanyProfile } from "@/hooks/useCompanyProfile"
 import type { ScoredEvent } from "@/lib/scoreEvents"
 import type { ScenarioInput } from "@/app/api/scenario/route"
 import { ui } from "@/lib/ui"
+import AiRestingNote from "@/components/AiRestingNote"
+import { readAiRest, type AiRest } from "@/lib/aiRest"
 
 interface ScenarioPlannerProps {
   events: ScoredEvent[]
@@ -101,6 +103,8 @@ export default function ScenarioPlanner({ events, defaultOpen }: ScenarioPlanner
   const [isStreaming, setIsStreaming] = useState(false)
   const [result, setResult] = useState<string>("")
   const [hasResult, setHasResult] = useState(false)
+  // 401/429 from /api/scenario: calm note under the form; inputs are kept.
+  const [rest, setRest] = useState<AiRest | null>(null)
   const [scenario, setScenario] = useState<ScenarioInput>({
     disruptionType: "",
     affectedRegion: "",
@@ -137,6 +141,12 @@ export default function ScenarioPlanner({ events, defaultOpen }: ScenarioPlanner
         signal: abortRef.current.signal,
       })
 
+      const resting = await readAiRest(res)
+      if (resting) {
+        setRest(resting)
+        return
+      }
+      setRest(null)
       if (!res.ok) throw new Error("Scenario request failed")
       if (!res.body) throw new Error("No response body")
 
@@ -323,6 +333,7 @@ export default function ScenarioPlanner({ events, defaultOpen }: ScenarioPlanner
               >
                 {isStreaming ? "Analyzing your supply chain…" : "Run scenario"}
               </button>
+              {rest && <AiRestingNote rest={rest} />}
             </div>
           ) : (
             // Results view

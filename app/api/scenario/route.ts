@@ -2,6 +2,7 @@ import { NextRequest } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { geminiClient, isRateLimitError } from "@/lib/gemini"
+import { requireAiUser, reserveStreamingCall } from "@/lib/aiGuard"
 import { buildGraph, findNodesByRegionOrCountry, summarizeDownstreamImpact } from "@/lib/supplyChainGraph"
 
 export const maxDuration = 30
@@ -15,6 +16,11 @@ export interface ScenarioInput {
 }
 
 export async function POST(req: NextRequest) {
+  // Signed-in only, with per-user and global limits (lib/aiGuard.ts). Every
+  // request here is a real model call (no cache), so it is reserved up front.
+  const gate = await requireAiUser("scenario")
+  if (!gate.ok) return gate.response
+
   try {
     const body = await req.json()
     const { scenario, profile, events } = body as {
@@ -138,6 +144,9 @@ Write in clear, direct prose. No bullet points in sections 1, 2, and 5.
 Use bullet points only in sections 3 and 4.
 Be specific to their company data — never give generic supply chain advice.
 Total response: 400-600 words.`
+
+    const limited = await reserveStreamingCall(gate.usage)
+    if (limited) return limited
 
     // Retry loop with exponential backoff for rate limit errors
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

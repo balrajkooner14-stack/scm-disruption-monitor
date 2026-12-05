@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { callGeminiWithRetry } from "@/lib/gemini"
+import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 import { buildGraph, findNodesByRegionOrCountry, summarizeDownstreamImpact } from "@/lib/supplyChainGraph"
 
 export const maxDuration = 30
@@ -29,6 +30,10 @@ export interface AdvisorResponse {
 }
 
 export async function POST(req: NextRequest) {
+  // Signed-in only, with per-user and global limits on real model calls (lib/aiGuard.ts).
+  const gate = await requireAiUser("advisor")
+  if (!gate.ok) return gate.response
+
   try {
     const body = await req.json()
     const { profile, events, healthSummary } = body as {
@@ -177,6 +182,7 @@ Each recommendation must follow this exact structure:
       maxRetries: 3,
       thinkingBudget: 0,
       prompt,
+      usage: gate.usage,
     })
 
     const cleaned = text
@@ -197,6 +203,8 @@ Each recommendation must follow this exact structure:
 
     return NextResponse.json(advisorResponse)
   } catch (error) {
+    const limited = aiLimitResponse(error)
+    if (limited) return limited
     console.error("Advisor API error:", error)
     return NextResponse.json(
       { error: "Failed to generate recommendations" },

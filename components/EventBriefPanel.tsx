@@ -5,6 +5,8 @@ import { ScoredEvent } from "@/lib/scoreEvents"
 import { CompanyProfile } from "@/lib/profile"
 import type { EventBriefResponse } from "@/app/api/event-brief/route"
 import { ui } from "@/lib/ui"
+import AiRestingNote from "@/components/AiRestingNote"
+import { readAiRest, type AiRest } from "@/lib/aiRest"
 
 interface EventBriefPanelProps {
   event: ScoredEvent
@@ -30,6 +32,7 @@ export default function EventBriefPanel({
 }: EventBriefPanelProps) {
   const [isLoading, setIsLoading] = useState(!cachedBrief)
   const [brief, setBrief] = useState<EventBriefResponse | null>(cachedBrief)
+  const [rest, setRest] = useState<AiRest | null>(null)
 
   useEffect(() => {
     if (cachedBrief) return
@@ -41,6 +44,12 @@ export default function EventBriefPanel({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ event, profile }),
         })
+        const resting = await readAiRest(res)
+        if (resting) {
+          // Not passed to onBriefLoaded, so reopening later tries again.
+          setRest(resting)
+          return
+        }
         const data: EventBriefResponse = await res.json()
         setBrief(data)
         onBriefLoaded(data)
@@ -73,6 +82,8 @@ export default function EventBriefPanel({
       </div>
     )
   }
+
+  if (!brief && rest) return <AiRestingNote rest={rest} className="mt-3" />
 
   if (!brief) return null
 

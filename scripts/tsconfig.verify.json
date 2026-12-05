@@ -28,6 +28,9 @@
     "../lib/inventoryRisk.ts",
     "../lib/accessRouting.ts",
     "../lib/featureFlags.ts",
-    "../lib/authProviders.ts"
+    "../lib/authProviders.ts",
+    "../lib/aiLimits.ts",
+    "../lib/aiRest.ts",
+    "../lib/gemini.ts"
   ]
 }

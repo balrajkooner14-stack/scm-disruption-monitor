@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { CompanyProfile } from "@/lib/profile"
 import { callGeminiWithRetry } from "@/lib/gemini"
+import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 
 export const maxDuration = 30
 
@@ -12,6 +13,10 @@ export interface EventBriefResponse {
 }
 
 export async function POST(req: NextRequest) {
+  // Signed-in only, with per-user and global limits on real model calls (lib/aiGuard.ts).
+  const gate = await requireAiUser("event-brief")
+  if (!gate.ok) return gate.response
+
   try {
     const { event, profile } = (await req.json()) as {
       event: ScoredEvent
@@ -53,6 +58,7 @@ No markdown. No backticks. Raw JSON only.`
       maxRetries: 2,
       thinkingBudget: 0,
       prompt,
+      usage: gate.usage,
     })
 
     const cleaned = text
@@ -64,6 +70,8 @@ No markdown. No backticks. Raw JSON only.`
 
     return NextResponse.json(brief)
   } catch (error) {
+    const limited = aiLimitResponse(error)
+    if (limited) return limited
     console.error("Event brief error:", error)
     return NextResponse.json(
       {

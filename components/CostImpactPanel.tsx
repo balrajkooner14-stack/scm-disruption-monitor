@@ -6,6 +6,8 @@ import type { ScoredEvent } from "@/lib/scoreEvents"
 import type { Supplier } from "@/lib/profile"
 import type { CostEstimateResponse } from "@/app/api/cost-estimate/route"
 import { ui } from "@/lib/ui"
+import AiRestingNote from "@/components/AiRestingNote"
+import { readAiRest, type AiRest } from "@/lib/aiRest"
 
 interface CostImpactPanelProps {
   event: ScoredEvent
@@ -29,6 +31,7 @@ export default function CostImpactPanel({
   const [isLoading, setIsLoading] = useState(false)
   const [hasFetched, setHasFetched] = useState(false)
   const [error, setError] = useState(false)
+  const [rest, setRest] = useState<AiRest | null>(null)
 
   const fetchEstimate = async () => {
     if (hasFetched || !profile) return
@@ -40,6 +43,11 @@ export default function CostImpactPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ profile, event, supplier }),
       })
+      const resting = await readAiRest(res)
+      if (resting) {
+        setRest(resting)
+        return
+      }
       if (!res.ok) throw new Error("Failed")
       const result: CostEstimateResponse = await res.json()
       setData(result)
@@ -69,6 +77,8 @@ export default function CostImpactPanel({
       </div>
     )
   }
+
+  if (rest && !data) return <AiRestingNote rest={rest} />
 
   if (error || !data) {
     return (

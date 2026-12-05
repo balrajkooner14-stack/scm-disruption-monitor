@@ -464,6 +464,33 @@ kept in the code behind flags so it can return.
   - {{ .SiteURL }} is Authentication → URL Configuration → Site URL. It must be the production URL (still open
     under 3.2 below), otherwise invite links point at the default localhost:3000.
   - /auth/callback stays for OAuth and for any reset email still on the default (PKCE) template.
+- AI routes locked + capped (owner-authorized edit of app/api/** and lib/gemini.ts, this item only; prompts,
+  models and response shapes unchanged): advisor, analyze, chat, scenario, cost-estimate, event-brief,
+  import-profile, structural-risk-radar call requireAiUser(route) (lib/aiGuard.ts) first → 401 {code:
+  "ai_signed_out"} without a Supabase session (getUser via the server client). market-data, tariff-lookup and
+  sanctions-check are untouched.
+  - Limits: AI_LIMITS in lib/aiLimits.ts (60/user/rolling hour, 300/user/UTC day, 1,500/UTC day across all users).
+    429 + Retry-After with {error, code: "ai_rate_limited" | "ai_paused", retryAfterSeconds}; global cap →
+    "AI features are paused until tomorrow."
+  - Only real model calls count. callGeminiWithRetry takes usage hooks: a fresh cache hit or joining an identical
+    in-flight call never reserves; the reservation sits inside the in-flight promise so concurrent identical
+    requests make one call; past a limit a stale cached answer is still served. chat/scenario (no cache) reserve
+    before streaming (reserveStreamingCall). Covered offline by scripts/verify-ai-limits.js (stubbed model via
+    __setModelCallerForVerify).
+  - Shared counts: Supabase table ai_usage (RLS, select-own only) written only by the SECURITY DEFINER function
+    ai_usage_reserve(p_route, p_per_hour, p_per_day, p_global_per_day), which checks and records under an advisory
+    lock. supabase/migrations/20261205_ai_usage.sql. The function clamps passed limits to hard ceilings (120/h,
+    500/day per user, 10,000 global) because any signed-in user could call it directly; raise them there if
+    AI_LIMITS ever goes higher. A real fix would be a service-role key so only the server can call it.
+  - Fallback: if the RPC fails (e.g. migration not applied), that instance counts in memory and logs
+    "[AI] usage store=memory (per instance)" once. In-memory counts are per serverless instance and reset on a cold
+    start.
+  - Logs: one line per AI request: [AI] route=<r> user=<uuid|-> outcome=cache_hit|joined_in_flight|model_call
+    (store=supabase|memory)|stale_cache|limited|unauthorized.
+  - UI: every AI panel (AIInsightPanel, AIRiskRadarCard, AIAdvisor, EventBriefPanel, AIChatPanel, ScenarioPlanner,
+    CostImpactPanel, ImportProfileFlow) reads 401/429 with readAiRest() (lib/aiRest.ts) and shows AiRestingNote
+    ("AI insights are resting. Try again in N minutes.") on paper-sunk, keeping anything already loaded. Not
+    ui.errorBox: nothing is broken.
 
 ## Onboarding and auth (v5.1)
 Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in onboarding-reference/).
@@ -604,6 +631,8 @@ Retries and backoff do not fix this; the per-query cache and ISR do.
 - Commit format: git commit -m "feat: [description]"
 - Do NOT modify /lib/profile.ts, /lib/scoreEvents.ts, /lib/gemini.ts, or any API routes without explicit instruction
   (v5.1: lib/scoreEvents.ts was edited once, under explicit authorization, for entry-port scoring — see below)
+  (v5.2: middleware.ts, the eight Gemini routes in app/api/** and lib/gemini.ts were edited under explicit
+  authorization for invite-only access and AI limits — see "Invite-only access (v5.2)")
 
 ## Design system (First Light)
 Light-only, warm paper ground, dark ink text, editorial serif headings, one signal colour.
