@@ -11,3 +11,7 @@ export const AUTH = {
 
 // Calendly/Cal.com link. Empty means every "Book a setup call" link is hidden.
 export const SETUP_CALL_URL = process.env.NEXT_PUBLIC_SETUP_CALL_URL ?? ""
+
+// The marketing website, where people without an account request a demo.
+// Linked from /login ("Don't have access? Request a demo").
+export const WEBSITE_URL = process.env.NEXT_PUBLIC_WEBSITE_URL || "https://foreglowai.com"

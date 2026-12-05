@@ -6,6 +6,7 @@ import { useCompanyProfile } from "@/hooks/useCompanyProfile"
 import { useAuth } from "@/hooks/useAuth"
 import Logo from "@/components/ui/Logo"
 import { ui } from "@/lib/ui"
+import { PUBLIC_SIGNUP } from "@/lib/featureFlags"
 
 const AI_STATUS = {
   live: { dot: "bg-moss", label: "AI live" },
@@ -87,9 +88,11 @@ export default function Navbar() {
               <Link href="/login" className={ui.btnSecondary}>
                 Sign in
               </Link>
-              <Link href="/signup" className={ui.btnPrimary}>
-                Sign up
-              </Link>
+              {PUBLIC_SIGNUP && (
+                <Link href="/signup" className={ui.btnPrimary}>
+                  Sign up
+                </Link>
+              )}
             </div>
           )}
         </div>
