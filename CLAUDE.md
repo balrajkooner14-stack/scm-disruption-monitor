@@ -491,6 +491,8 @@ kept in the code behind flags so it can return.
     CostImpactPanel, ImportProfileFlow) reads 401/429 with readAiRest() (lib/aiRest.ts) and shows AiRestingNote
     ("AI insights are resting. Try again in N minutes.") on paper-sunk, keeping anything already loaded. Not
     ui.errorBox: nothing is broken.
+- Search engines: root layout metadata robots { index: false, follow: false } plus app/robots.ts (Disallow: /).
+  This stays on the app PERMANENTLY, not just until launch: the marketing website is what gets indexed.
 
 ## Onboarding and auth (v5.1)
 Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in onboarding-reference/).
