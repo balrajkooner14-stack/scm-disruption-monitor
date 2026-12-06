@@ -99,6 +99,54 @@ function check(label, actual, expected) {
   check("outcome log", outcomes, ["model_call", "cache_hit", "model_call", "joined_in_flight", "limited", "cache_hit", "model_call", "stale_cache"]);
   gemini.__setModelCallerForVerify(null);
 
+  console.log("-- reserveWithFallback (service-role RPC, memory fallback) --");
+  {
+    const lim = L.AI_LIMITS;
+    const mk = (respond) => {
+      const calls = [];
+      const rpc = async (fn, args) => { calls.push([fn, args]); return respond(); };
+      return { calls, rpc };
+    };
+    const reasons = [];
+    const opts = (rpc, memory) => ({ rpc, userId: "user-a", route: "advisor", limits: lim, memory, onFallback: r => reasons.push(r) });
+
+    const okRpc = mk(() => ({ data: { ok: true, user_hour: 1 }, error: null }));
+    const mem1 = L.createMemoryUsageStore();
+    const r1 = await L.reserveWithFallback(opts(okRpc.rpc, mem1));
+    check("rpc ok -> supabase store", [r1.result, r1.store], [{ ok: true }, "supabase"]);
+    check("rpc called with the 5 args", okRpc.calls, [["ai_usage_reserve", { p_user_id: "user-a", p_route: "advisor", p_per_hour: 60, p_per_day: 300, p_global_per_day: 1500 }]]);
+    check("memory untouched", mem1.count(), 0);
+
+    const hourRpc = mk(() => ({ data: { ok: false, scope: "hour", retry_after: 90 }, error: null }));
+    const r2 = await L.reserveWithFallback(opts(hourRpc.rpc, L.createMemoryUsageStore()));
+    check("rpc limit -> AiLimit result", [r2.result, r2.store], [{ ok: false, scope: "hour", retryAfterSeconds: 90 }, "supabase"]);
+
+    const missing = "Could not find the function public.ai_usage_reserve(p_global_per_day, p_per_day, p_per_hour, p_route, p_user_id) in the schema cache";
+    const goneRpc = mk(() => ({ data: null, error: { message: missing } }));
+    const mem3 = L.createMemoryUsageStore();
+    reasons.length = 0;
+    const r3 = await L.reserveWithFallback(opts(goneRpc.rpc, mem3));
+    check("function not there yet -> memory", [r3.result, r3.store], [{ ok: true }, "memory"]);
+    check("...reason passed on", reasons, [missing]);
+    check("...counted in memory", mem3.count("user-a"), 1);
+
+    const throwRpc = async () => { throw new Error("network down"); };
+    const r3b = await L.reserveWithFallback(opts(throwRpc, L.createMemoryUsageStore()));
+    check("rpc throws -> memory", r3b.store, "memory");
+
+    reasons.length = 0;
+    const r4 = await L.reserveWithFallback(opts(null, L.createMemoryUsageStore()));
+    check("no admin client -> memory", r4.store, "memory");
+    check("...reason names the key", /SUPABASE_SERVICE_ROLE_KEY/.test(reasons[0] || ""), true);
+
+    const authRpc = mk(() => ({ data: { ok: false, scope: "auth" }, error: null }));
+    const r5 = await L.reserveWithFallback(opts(authRpc.rpc, L.createMemoryUsageStore()));
+    check("unparseable result -> memory", r5.store, "memory");
+
+    check("parseReserveRpc(global)", L.parseReserveRpc({ ok: false, scope: "global", retry_after: 3600.2 }), { ok: false, scope: "global", retryAfterSeconds: 3601 });
+    check("parseReserveRpc(null)", L.parseReserveRpc(null), null);
+  }
+
   console.log("-- 401/429 bodies and the client's calm message --");
   check("signed-out body", L.SIGNED_OUT_BODY.code, "ai_signed_out");
   check("hour limit body", L.limitBody("hour", 600), { error: "You've reached the AI limit for now. Try again in 10 minutes.", code: "ai_rate_limited", retryAfterSeconds: 600 });

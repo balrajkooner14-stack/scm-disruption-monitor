@@ -1,4 +1,5 @@
 import { createServerSupabaseClient } from "@/lib/supabase-server"
+import { createAdminClient } from "@/lib/supabase-admin"
 import type { AiUsageHooks, AiUsageOutcome } from "@/lib/gemini"
 import {
   AI_LIMITS,
@@ -7,16 +8,19 @@ import {
   createMemoryUsageStore,
   isAiLimitError,
   limitBody,
-  type LimitScope,
-  type ReserveResult,
+  reserveWithFallback,
+  type ReserveRpc,
 } from "@/lib/aiLimits"
 
 // Server-side gate for every Gemini-backed route (v5.2, owner-authorized edit
 // of app/api/**): 401 without a signed-in Supabase session, then per-user and
 // global limits on real model calls (lib/aiLimits.ts). Counts live in the
-// Supabase ai_usage table via ai_usage_reserve(); if that RPC fails (e.g. the
-// migration isn't applied) this instance falls back to in-memory counting and
-// says so in the log line.
+// Supabase ai_usage table via ai_usage_reserve(p_user_id, ...). v5.3: the user
+// still comes from the session client, but the reservation goes through the
+// service-role client (lib/supabase-admin.ts) — only the service role may
+// execute the function, so no user can call it with their own limits. If the
+// key isn't set or the RPC fails (e.g. the 20261206 migration isn't applied),
+// this instance falls back to in-memory counting and says so in the log line.
 
 // Each route is bundled with its own copy of this module, so a plain
 // module-level store would count per route. Keep one per process on
@@ -44,22 +48,6 @@ export function aiLimitResponse(error: unknown): Response | null {
   })
 }
 
-interface RpcResult {
-  ok?: boolean
-  scope?: string
-  retry_after?: number
-}
-
-function parseRpc(data: unknown): ReserveResult | null {
-  const r = data as RpcResult | null
-  if (!r || typeof r.ok !== "boolean") return null
-  if (r.ok) return { ok: true }
-  if (r.scope === "hour" || r.scope === "day" || r.scope === "global") {
-    return { ok: false, scope: r.scope as LimitScope, retryAfterSeconds: Math.max(1, Math.ceil(r.retry_after ?? 60)) }
-  }
-  return null
-}
-
 export type AiGate =
   | { ok: true; userId: string; usage: AiUsageHooks }
   | { ok: false; response: Response }
@@ -80,31 +68,26 @@ export async function requireAiUser(route: string): Promise<AiGate> {
     return { ok: false, response: jsonResponse(SIGNED_OUT_BODY, 401) }
   }
 
-  const client = supabase
   const uid = userId
   let store: Store = "supabase"
 
   const reserve = async (): Promise<void> => {
-    let result: ReserveResult | null = null
-    try {
-      const { data, error } = await client.rpc("ai_usage_reserve", {
-        p_route: route,
-        p_per_hour: AI_LIMITS.perUserPerHour,
-        p_per_day: AI_LIMITS.perUserPerDay,
-        p_global_per_day: AI_LIMITS.globalPerDay,
-      })
-      if (error) throw new Error(error.message)
-      result = parseRpc(data)
-      if (!result) throw new Error("unexpected ai_usage_reserve result")
-    } catch (err) {
-      store = "memory"
-      if (!fallback.warned) {
+    const admin = createAdminClient()
+    const rpc: ReserveRpc | null = admin ? (fn, args) => admin.rpc(fn, args) : null
+    const reserved = await reserveWithFallback({
+      rpc,
+      userId: uid,
+      route,
+      limits: AI_LIMITS,
+      memory: fallback.store,
+      onFallback: reason => {
+        if (fallback.warned) return
         fallback.warned = true
-        console.warn(`[AI] usage store=memory (per instance) — Supabase ai_usage_reserve failed: ${(err as Error).message}`)
-      }
-      result = fallback.store.reserve(uid, AI_LIMITS)
-    }
-    if (!result.ok) throw new AiLimitError(result)
+        console.warn(`[AI] usage store=memory (per instance) — Supabase ai_usage_reserve failed: ${reason}`)
+      },
+    })
+    store = reserved.store
+    if (!reserved.result.ok) throw new AiLimitError(reserved.result)
   }
 
   const log = (outcome: AiUsageOutcome) => {
