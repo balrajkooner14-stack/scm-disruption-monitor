@@ -2,16 +2,20 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import type { AuthError } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase"
-import { AUTH, SETUP_CALL_URL } from "@/lib/authProviders"
-import { postAuthPath, safeNextPath } from "@/lib/authRouting"
+import { AUTH, SETUP_CALL_URL, WEBSITE_URL } from "@/lib/authProviders"
+import { GUEST_MODE, PUBLIC_SIGNUP } from "@/lib/featureFlags"
+import PasswordInput from "@/components/auth/PasswordInput"
+import { safeNextPath } from "@/lib/authRouting"
 import { BRAND } from "@/lib/brand"
 import { ui } from "@/lib/ui"
 
 // Shared by /signup and /login (spec 5.2): provider buttons, the 6-digit email
 // code flow, and (login only) the password fallback with reset.
+// Invite-only (AUTH.emailCode false): /login is email + password by default;
+// the code flow stays in the file, hidden.
 
 type Mode = "signup" | "login"
 type Provider = "google" | "azure"
@@ -21,6 +25,16 @@ const CODE_LENGTH = 6
 const RESEND_AFTER_S = 30
 const RATE_LIMIT_COPY = "Too many attempts. Wait a minute and try again."
 const BAD_CODE_COPY = "That code didn't work. Check it or send a new one."
+const BAD_PASSWORD_COPY = "That email and password don't match."
+const UNCONFIRMED_COPY = "That account isn't confirmed yet. Use the link in your invite email first."
+const GENERIC_SIGN_IN_COPY = "We couldn't sign you in just now. Try again in a moment."
+
+function passwordErrorCopy(err: AuthError): string {
+  if (isRateLimited(err)) return RATE_LIMIT_COPY
+  if (err.code === "invalid_credentials" || /invalid login credentials/i.test(err.message)) return BAD_PASSWORD_COPY
+  if (err.code === "email_not_confirmed") return UNCONFIRMED_COPY
+  return GENERIC_SIGN_IN_COPY
+}
 
 const providerButton =
   "flex h-12 w-full items-center justify-center gap-2.5 rounded-lg border border-line-strong bg-surface text-[15px] font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50"
@@ -65,7 +79,6 @@ const linkClass = "text-ember transition-colors hover:text-ember-deep"
 
 export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?: string }) {
   const supabase = useMemo(() => createClient(), [])
-  const router = useRouter()
   const searchParams = useSearchParams()
   const next = safeNextPath(nextProp ?? searchParams.get("next"))
 
@@ -78,8 +91,9 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
   const [redirecting, setRedirecting] = useState<Provider | null>(null)
   const [resendIn, setResendIn] = useState(0)
 
-  // Login-only password fallback
-  const [showPassword, setShowPassword] = useState(false)
+  // Login-only password sign-in: the default when email codes are off
+  const passwordOnly = mode === "login" && !AUTH.emailCode
+  const [showPassword, setShowPassword] = useState(passwordOnly)
   const [password, setPassword] = useState("")
   const [resetSent, setResetSent] = useState(false)
 
@@ -91,10 +105,12 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
     return () => clearTimeout(t)
   }, [resendIn])
 
-  const routeAfterAuth = async (userId: string) => {
-    const destination = next ?? (await postAuthPath(supabase, userId))
-    router.replace(destination)
-    router.refresh()
+  // A full navigation, not router.replace: a client transition rendered the
+  // dashboard while the address bar stayed on /login (v5.2 preview bug). The
+  // new request carries the fresh session cookie, so middleware sends a user
+  // with no profile on from / to /onboarding.
+  const routeAfterAuth = () => {
+    window.location.assign(next ?? "/")
   }
 
   const clearMessages = () => {
@@ -154,7 +170,7 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
       verifyingRef.current = false
       return
     }
-    await routeAfterAuth(data.user.id)
+    routeAfterAuth()
   }
 
   const handleCodeChange = (value: string) => {
@@ -172,17 +188,17 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
       password,
     })
     if (pwError || !data.user) {
-      setError(pwError ? (isRateLimited(pwError) ? RATE_LIMIT_COPY : pwError.message) : "Sign-in failed.")
+      setError(pwError ? passwordErrorCopy(pwError) : GENERIC_SIGN_IN_COPY)
       setBusy(false)
       return
     }
-    await routeAfterAuth(data.user.id)
+    routeAfterAuth()
   }
 
   const handleForgotPassword = async () => {
     clearMessages()
     if (!email.trim()) {
-      setError("Enter your email above first.")
+      setError("Enter your email first, then choose Forgot password.")
       return
     }
     setBusy(true)
@@ -237,9 +253,13 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
       {unknownEmail && (
         <p className={ui.errorBox} role="alert">
           We don&apos;t have an account for that email.{" "}
-          <Link href={`/signup?email=${encodeURIComponent(email.trim())}`} className="font-semibold underline">
-            Create one?
-          </Link>
+          {PUBLIC_SIGNUP ? (
+            <Link href={`/signup?email=${encodeURIComponent(email.trim())}`} className="font-semibold underline">
+              Create one?
+            </Link>
+          ) : (
+            <a href={WEBSITE_URL} className="font-semibold underline">Request a demo</a>
+          )}
         </p>
       )}
       {resetSent && (
@@ -248,7 +268,43 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
         </p>
       )}
 
-      {step === "email" ? (
+      {passwordOnly ? (
+        <form onSubmit={handlePasswordSignIn} className="flex flex-col gap-2.5">
+          <label htmlFor="auth-email" className={`flex flex-col gap-1.5 ${ui.label}`}>
+            Work email
+            <input
+              id="auth-email"
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              required
+              autoComplete="email"
+              placeholder="you@company.com"
+              className={`${ui.input} h-[46px]`}
+            />
+          </label>
+          <div className={`flex flex-col gap-1.5 ${ui.label}`}>
+            <label htmlFor="auth-password">Password</label>
+            <PasswordInput
+              id="auth-password"
+              value={password}
+              onChange={setPassword}
+              autoComplete="current-password"
+              className="h-[46px]"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={busy || !email.trim() || !password}
+            className={`${ui.btnPrimary} h-12 text-[15px] disabled:cursor-not-allowed`}
+          >
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+          <button type="button" onClick={handleForgotPassword} disabled={busy} className={`${ui.btnGhost} self-start`}>
+            Forgot password?
+          </button>
+        </form>
+      ) : step === "email" ? (
         <form
           onSubmit={e => {
             e.preventDefault()
@@ -324,21 +380,19 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
         </div>
       )}
 
-      {mode === "login" && step === "email" && (
+      {mode === "login" && !passwordOnly && step === "email" && (
         showPassword ? (
           <form onSubmit={handlePasswordSignIn} className="flex flex-col gap-2.5">
-            <label htmlFor="auth-password" className={`flex flex-col gap-1.5 ${ui.label}`}>
-              Password
-              <input
+            <div className={`flex flex-col gap-1.5 ${ui.label}`}>
+              <label htmlFor="auth-password">Password</label>
+              <PasswordInput
                 id="auth-password"
-                type="password"
                 value={password}
-                onChange={e => setPassword(e.target.value)}
-                required
+                onChange={setPassword}
                 autoComplete="current-password"
-                className={`${ui.input} h-[46px]`}
+                className="h-[46px]"
               />
-            </label>
+            </div>
             <button
               type="submit"
               disabled={busy || !email.trim() || !password}
@@ -382,10 +436,16 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
             Already have an account?{" "}
             <Link href="/login" className={linkClass}>Sign in</Link>
           </p>
-        ) : (
+        ) : PUBLIC_SIGNUP ? (
           <p>
             New to {BRAND.name}?{" "}
             <Link href="/signup" className={linkClass}>Create an account</Link>
+          </p>
+        ) : (
+          <p>
+            Don&apos;t have access?{" "}
+            {/* Same tab on purpose: the marketing website is where demos are requested. */}
+            <a href={WEBSITE_URL} className={linkClass}>Request a demo</a>
           </p>
         )}
         {SETUP_CALL_URL && (
@@ -397,9 +457,11 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
             and we&apos;ll set it up with you.
           </p>
         )}
-        <p>
-          <Link href="/onboarding" className={linkClass}>Try it without an account</Link>
-        </p>
+        {GUEST_MODE && (
+          <p>
+            <Link href="/onboarding" className={linkClass}>Try it without an account</Link>
+          </p>
+        )}
       </div>
     </div>
   )

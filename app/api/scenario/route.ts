@@ -2,7 +2,9 @@ import { NextRequest } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { geminiClient, isRateLimitError } from "@/lib/gemini"
+import { requireAiUser, reserveStreamingCall } from "@/lib/aiGuard"
 import { buildGraph, findNodesByRegionOrCountry, summarizeDownstreamImpact } from "@/lib/supplyChainGraph"
+import { currentDaysOnHand, stockContext, type StockDates } from "@/lib/inventoryRisk"
 
 export const maxDuration = 30
 
@@ -15,12 +17,18 @@ export interface ScenarioInput {
 }
 
 export async function POST(req: NextRequest) {
+  // Signed-in only, with per-user and global limits (lib/aiGuard.ts). Every
+  // request here is a real model call (no cache), so it is reserved up front.
+  const gate = await requireAiUser("scenario")
+  if (!gate.ok) return gate.response
+
   try {
     const body = await req.json()
-    const { scenario, profile, events } = body as {
+    const { scenario, profile, events, stockDates } = body as {
       scenario: ScenarioInput
       profile: CompanyProfile
       events: ScoredEvent[]
+      stockDates?: StockDates // v5.2: so days on hand match the Inventory cards
     }
 
     if (
@@ -42,9 +50,11 @@ export async function POST(req: NextRequest) {
       .map(e => `- ${e.title} (${e.category}, ${e.severity === 3 ? "CRITICAL" : "WARNING"})`)
       .join("\n")
 
+    const stock = stockContext(profile, stockDates)
     const inventoryRisk = profile.productLines.map(p => {
       const daysAtRisk = scenario.durationWeeks * 7
-      const daysBuffer = p.inventoryDaysOnHand - p.reorderPointDays
+      const onHand = currentDaysOnHand(p, stock)
+      const daysBuffer = onHand - p.reorderPointDays
       const status =
         daysBuffer < daysAtRisk
           ? "STOCKOUT RISK"
@@ -52,7 +62,7 @@ export async function POST(req: NextRequest) {
           ? "TIGHT"
           : "ADEQUATE"
       return (
-        `${p.name}: ${p.inventoryDaysOnHand} days on hand, ` +
+        `${p.name}: ${onHand} days on hand, ` +
         `reorder at ${p.reorderPointDays} days — ${status} for ` +
         `${scenario.durationWeeks}-week disruption`
       )
@@ -138,6 +148,9 @@ Write in clear, direct prose. No bullet points in sections 1, 2, and 5.
 Use bullet points only in sections 3 and 4.
 Be specific to their company data — never give generic supply chain advice.
 Total response: 400-600 words.`
+
+    const limited = await reserveStreamingCall(gate.usage)
+    if (limited) return limited
 
     // Retry loop with exponential backoff for rate limit errors
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

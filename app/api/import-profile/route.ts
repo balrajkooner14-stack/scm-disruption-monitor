@@ -1,4 +1,5 @@
 import { callGeminiWithRetry } from "@/lib/gemini"
+import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 import { NextRequest, NextResponse } from "next/server"
 
 export interface ImportedSupplier {
@@ -49,6 +50,10 @@ export interface ImportResult {
 }
 
 export async function POST(req: NextRequest) {
+  // Signed-in only, with per-user and global limits on real model calls (lib/aiGuard.ts).
+  const gate = await requireAiUser("import-profile")
+  if (!gate.ok) return gate.response
+
   try {
     const { extractedData, fileName } = await req.json()
 
@@ -249,6 +254,7 @@ Respond ONLY with valid JSON — no markdown, no backticks:
       thinkingBudget: 0,
       maxRetries: 2,
       prompt,
+      usage: gate.usage,
     })
 
     const cleaned = result
@@ -261,6 +267,8 @@ Respond ONLY with valid JSON — no markdown, no backticks:
     return NextResponse.json(importResult)
 
   } catch (error) {
+    const limited = aiLimitResponse(error)
+    if (limited) return limited
     console.error("Import profile error:", error)
     return NextResponse.json(
       { error: "Failed to interpret file data" },

@@ -515,5 +515,10 @@ export function extrasAfterProfileSave(args: {
     if (args.role) next.role = args.role
     else delete next.role
   }
+  // A profile saved in the /profile editor with at least one supplier is a
+  // finished setup, even if onboarding was left part-way ("Save and finish
+  // later") — otherwise the checklist keeps saying "Finish setting up". Only
+  // fills a missing date; an existing completedAt is kept.
+  if (!next.completedAt && after.suppliers.length > 0) next.completedAt = now.toISOString()
   return next
 }

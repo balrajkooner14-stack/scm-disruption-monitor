@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { callGeminiWithRetry } from "@/lib/gemini"
+import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 import { buildGraph, findNodesByRegionOrCountry, summarizeDownstreamImpact } from "@/lib/supplyChainGraph"
+import { advisorProductSummary, currentDaysOnHand, stockContext, type StockDates } from "@/lib/inventoryRisk"
 
 export const maxDuration = 30
 
@@ -29,12 +31,17 @@ export interface AdvisorResponse {
 }
 
 export async function POST(req: NextRequest) {
+  // Signed-in only, with per-user and global limits on real model calls (lib/aiGuard.ts).
+  const gate = await requireAiUser("advisor")
+  if (!gate.ok) return gate.response
+
   try {
     const body = await req.json()
-    const { profile, events, healthSummary } = body as {
+    const { profile, events, healthSummary, stockDates } = body as {
       profile: CompanyProfile
       events: ScoredEvent[]
       healthSummary?: string
+      stockDates?: StockDates // v5.2: so days on hand match the Inventory cards
     }
 
     if (!profile || !events) {
@@ -54,7 +61,12 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const cacheKey = `advisor-${profile.updatedAt}-${events[0]?.title?.slice(0, 20) ?? "empty"}`
+    // Days on hand counted down to today, exactly as the Inventory cards show them.
+    const stock = stockContext(profile, stockDates)
+    // v5.2: the current days are part of the key, so a cached answer written
+    // with yesterday's (or the raw stored) figures is never served for today's.
+    const stockKey = profile.productLines.map(p => currentDaysOnHand(p, stock)).join(".")
+    const cacheKey = `advisor-${profile.updatedAt}-d${stockKey}-${events[0]?.title?.slice(0, 20) ?? "empty"}`
 
     const relevantEvents = events
       .filter(e => e.isProfileMatch || e.severity === 3)
@@ -67,12 +79,7 @@ export async function POST(req: NextRequest) {
       )
       .join("\n")
 
-    const productSummary = profile.productLines
-      .map(p =>
-        `- ${p.name}: ${p.inventoryDaysOnHand} days inventory on hand, ` +
-        `reorder at ${p.reorderPointDays} days`
-      )
-      .join("\n")
+    const productSummary = advisorProductSummary(profile.productLines, stock)
 
     const eventSummary = relevantEvents
       .map(e =>
@@ -177,6 +184,7 @@ Each recommendation must follow this exact structure:
       maxRetries: 3,
       thinkingBudget: 0,
       prompt,
+      usage: gate.usage,
     })
 
     const cleaned = text
@@ -197,6 +205,8 @@ Each recommendation must follow this exact structure:
 
     return NextResponse.json(advisorResponse)
   } catch (error) {
+    const limited = aiLimitResponse(error)
+    if (limited) return limited
     console.error("Advisor API error:", error)
     return NextResponse.json(
       { error: "Failed to generate recommendations" },

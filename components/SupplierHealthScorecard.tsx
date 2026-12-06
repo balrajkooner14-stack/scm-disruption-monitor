@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import { useCompanyProfile } from "@/hooks/useCompanyProfile"
+import { useOnboardingExtras } from "@/hooks/useOnboardingExtras"
+import { currentDaysOnHand, stockContext } from "@/lib/inventoryRisk"
 import { useAuth } from "@/hooks/useAuth"
 import { useSupplierHealth } from "@/hooks/useSupplierHealth"
 import { useLeadTimeHistory } from "@/hooks/useLeadTimeHistory"
@@ -33,6 +35,7 @@ export default function SupplierHealthScorecard({
   events,
 }: SupplierHealthScorecardProps) {
   const { profile, isLoaded } = useCompanyProfile()
+  const { extras } = useOnboardingExtras()
   const { user } = useAuth()
   const {
     scores,
@@ -138,11 +141,14 @@ export default function SupplierHealthScorecard({
       }
 
       // Check if lead time now exceeds inventory on hand for assigned products
+      const stock = stockContext(profile, extras)
       for (const product of profile.productLines) {
+        // Days on hand counted down to today, as the Inventory cards show them (v5.2)
+        const onHand = currentDaysOnHand(product, stock)
         if (
           product.primarySupplierId === supplierId &&
           drift.currentDays !== null &&
-          product.inventoryDaysOnHand <= drift.currentDays
+          onHand <= drift.currentDays
         ) {
           const alertId = `${supplierId}-leadtime-inventory-${today}`
           if (!perfAlerts.find(a => a.id === alertId)) {
@@ -154,9 +160,9 @@ export default function SupplierHealthScorecard({
               metric: "leadTime",
               previousValue: drift.baselineDays ?? 0,
               currentValue: drift.currentDays ?? 0,
-              threshold: product.inventoryDaysOnHand,
+              threshold: onHand,
               direction: "below",
-              message: `CRITICAL: ${supplierName} lead time (${drift.currentDays}d) now exceeds ${product.name} inventory (${product.inventoryDaysOnHand}d on hand). You are at immediate stockout risk. Order now.`,
+              message: `CRITICAL: ${supplierName} lead time (${drift.currentDays}d) now exceeds ${product.name} inventory (${onHand}d on hand). You are at immediate stockout risk. Order now.`,
               createdAt: new Date().toISOString(),
               dismissed: false,
             }

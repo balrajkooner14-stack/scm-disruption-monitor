@@ -2,8 +2,12 @@
 
 import { useState, useRef, useEffect } from "react"
 import { useCompanyProfile } from "@/hooks/useCompanyProfile"
+import { useOnboardingExtras } from "@/hooks/useOnboardingExtras"
+import { stockDatesFor } from "@/lib/inventoryRisk"
 import type { ScoredEvent } from "@/lib/scoreEvents"
 import { ui } from "@/lib/ui"
+import AiRestingNote from "@/components/AiRestingNote"
+import { readAiRest, type AiRest } from "@/lib/aiRest"
 
 interface Message {
   id: string
@@ -34,8 +38,11 @@ const STARTER_QUESTIONS_NO_PROFILE = [
 
 export default function AIChatPanel({ events }: AIChatPanelProps) {
   const { profile } = useCompanyProfile()
+  const { extras } = useOnboardingExtras()
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState("")
+  // 401/429 from /api/chat: calm note above the input; the conversation stays.
+  const [rest, setRest] = useState<AiRest | null>(null)
   const [isStreaming, setIsStreaming] = useState(false)
   const [isOpen, setIsOpen] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -114,10 +121,21 @@ export default function AIChatPanel({ events }: AIChatPanelProps) {
           messages: updatedMessages,
           profile,
           events,
+          stockDates: stockDatesFor(extras),
         }),
         signal: abortRef.current.signal,
       })
 
+      const resting = await readAiRest(res)
+      if (resting) {
+        // Take the unanswered question back off the list and into the input,
+        // so it can be sent again once the AI is available.
+        setMessages(prev => prev.filter(m => m.id !== assistantId && m.id !== userMessage.id))
+        setInput(userMessage.content)
+        setRest(resting)
+        return
+      }
+      setRest(null)
       if (!res.ok) throw new Error("Chat request failed")
       if (!res.body) throw new Error("No response body")
 
@@ -278,6 +296,7 @@ export default function AIChatPanel({ events }: AIChatPanelProps) {
 
       {/* Input area */}
       <div className="border-t border-line-soft p-3 flex-shrink-0">
+        {rest && <AiRestingNote rest={rest} className="mb-2" />}
         <form onSubmit={handleSubmit} className="flex gap-2">
           <input
             ref={inputRef}

@@ -2,17 +2,26 @@ import { NextRequest } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { geminiClient, isRateLimitError } from "@/lib/gemini"
+import { requireAiUser, reserveStreamingCall } from "@/lib/aiGuard"
+import { currentDaysOnHand, stockContext, type StockDates } from "@/lib/inventoryRisk"
 
 export const maxDuration = 30
 
 export async function POST(req: NextRequest) {
+  // Signed-in only, with per-user and global limits (lib/aiGuard.ts). Every
+  // request here is a real model call (no cache), so it is reserved up front.
+  const gate = await requireAiUser("chat")
+  if (!gate.ok) return gate.response
+
   try {
     const body = await req.json()
-    const { messages, profile, events } = body as {
+    const { messages, profile, events, stockDates } = body as {
       messages: { role: "user" | "assistant"; content: string }[]
       profile: CompanyProfile | null
       events: ScoredEvent[]
+      stockDates?: StockDates // v5.2: so days on hand match the Inventory cards
     }
+    const stock = profile ? stockContext(profile, stockDates) : null
 
     if (
       !process.env.GEMINI_API_KEY ||
@@ -39,7 +48,7 @@ COMPANY PROFILE:
 Company: ${profile.companyName}
 Sector: ${profile.sector}
 Suppliers: ${profile.suppliers.map(s => `${s.name} (${s.country}, ${s.sharePercent}% of supply)`).join(", ")}
-Product Lines: ${profile.productLines.map(p => `${p.name} (${p.inventoryDaysOnHand} days inventory)`).join(", ")}
+Product Lines: ${profile.productLines.map(p => `${p.name} (${currentDaysOnHand(p, stock)} days inventory)`).join(", ")}
 Pain Points: ${profile.painPoints.join(", ")}
 Trade Lanes: ${profile.tradeLanes.join(", ")}
 `
@@ -72,6 +81,9 @@ specifically helpful. Write like a knowledgeable colleague, not a report.`
     }))
 
     const lastMessage = messages[messages.length - 1]
+
+    const limited = await reserveStreamingCall(gate.usage)
+    if (limited) return limited
 
     // Retry loop with exponential backoff for rate limit errors
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react"
 import { useCompanyProfile } from "@/hooks/useCompanyProfile"
+import { useOnboardingExtras } from "@/hooks/useOnboardingExtras"
+import { stockContext } from "@/lib/inventoryRisk"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import {
   buildGraph,
@@ -33,6 +35,7 @@ const NODE_H = 38
 
 export default function SupplyChainNetworkGraph({ events }: SupplyChainNetworkGraphProps) {
   const { profile, isLoaded } = useCompanyProfile()
+  const { extras } = useOnboardingExtras()
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
 
   const hasDisruptionByRegion = useMemo(() => {
@@ -80,8 +83,8 @@ export default function SupplyChainNetworkGraph({ events }: SupplyChainNetworkGr
 
   const simulation = useMemo(() => {
     if (!profile || !graph) return []
-    return simulateDisruptionRisk({ profile, graph, hasDisruptionByRegion })
-  }, [profile, graph, hasDisruptionByRegion])
+    return simulateDisruptionRisk({ profile, graph, hasDisruptionByRegion, stock: stockContext(profile, extras) })
+  }, [profile, graph, hasDisruptionByRegion, extras])
 
   if (!isLoaded || !profile || !graph || !layout) return null
   if (profile.suppliers.length === 0 || profile.productLines.length === 0) return null

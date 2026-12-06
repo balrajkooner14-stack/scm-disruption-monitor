@@ -12,9 +12,13 @@ systematic trading and financial markets background.
 ## Live project
 - GitHub: https://github.com/balrajkooner14-stack/scm-disruption-monitor
 - Live URL: https://scm-disruption-monitor.vercel.app
-- Status: v5.0 live (First Light redesign + Foreglow rebrand), deployed Oct 6, 2026.
-  v5.1 (onboarding + sign-in) is built on branch feat/onboarding-and-sign-in, NOT yet
-  merged, pushed or deployed (Oct 9, 2026). See "Onboarding and auth (v5.1)".
+- Status: v5.2 (invite-only access + AI limits) on branch feat/invite-only-access, PR open, NOT merged (Dec 5,
+  2026). Production is still v5.1. Before merging, do the owner steps under "Invite-only access (v5.2)".
+- v5.1 live (onboarding + sign-in), deployed Oct 18, 2026 — PR #1 fast-forwarded to main
+  (5bfac84), Vercel production deploy Ready. See "Onboarding and auth (v5.1)".
+  OPEN: production email-code sign-up not yet confirmed — owner reported a successful test on Oct 18, but
+  Supabase showed no new user, sign-in or OTP request that day. Re-test with a fresh email and confirm in
+  auth.users / auth_logs before calling sign-up verified.
 
 ## Tech stack
 - Framework: Next.js 14, App Router, TypeScript
@@ -389,7 +393,8 @@ systematic trading and financial markets background.
                                     state is memory-only, starts empty, and every Supabase/localStorage write is
                                     skipped (alerts share a module-level list so the event-based sync still works).
 
-/middleware.ts                    → Session refresh on every request (getSession). Does NOT block unauthenticated routes.
+/middleware.ts                    → v5.2: session refresh (getUser) + invite-only access rules from lib/accessRouting.ts.
+                                    Signed-out visitors to app pages → /login?next=. /api/* passes straight through.
 
 /supabase/migrations
   20261008_profiles_onboarding.sql → profiles.onboarding column (applied to live Oct 8, 2026) (v5.1)
@@ -432,6 +437,84 @@ systematic trading and financial markets background.
                         "Factory"/"Customer"-labeled sheet with dollar inventory metrics doesn't get force-fit
                         into product lines just because it has On Hand $/Usage $ columns.
 
+## Invite-only access (v5.2)
+Branch feat/invite-only-access. Customers get an account only when invited (Supabase dashboard → Authentication →
+Users → "Invite user"; later an admin page). Demo requests go through the marketing website. Public self-serve is
+kept in the code behind flags so it can return.
+- Flags: lib/featureFlags.ts PUBLIC_SIGNUP = false (true restores /signup and its links), GUEST_MODE = false (true
+  restores using the app without an account). lib/authProviders.ts AUTH.emailCode = false (6-digit code path kept,
+  hidden). WEBSITE_URL = NEXT_PUBLIC_WEBSITE_URL || "https://foreglowai.com".
+- Routing (middleware.ts, rules in lib/accessRouting.ts, covered by scripts/verify-access-routing.js): signed-out
+  visitors to any app page → /login?next=<path> (relative only; "/" → plain /login). Signed in: /login (and /signup)
+  → next= or profile-based landing; / with no profile → /onboarding unless the foreglow_demo cookie is set (sample
+  mode). /signup → /login while PUBLIC_SIGNUP is false. Always reachable: /login, /auth/*, /reset-password, /terms,
+  /privacy, /api/*, robots.txt, static files. /about now requires sign-in too. Middleware uses getAll/setAll +
+  getUser and only queries profiles for /, /login, /signup. /api/* returns early (no auth call).
+- Sample mode sets a session cookie foreglow_demo=1 alongside the sessionStorage flag (lib/demoMode.ts) purely so
+  middleware can see it. It holds no data and is cleared by exitDemoMode (also on sign-out).
+- /login: email + password by default, Show/Hide (components/auth/PasswordInput.tsx), Forgot password (reset email),
+  plain errors ("That email and password don't match."), "Don't have access? Request a demo" → WEBSITE_URL in the
+  SAME tab (deliberate exception to the target="_blank" rule). Live events panel kept.
+- Accept invite: /auth/confirm (route handler, Supabase SSR token-hash pattern): token_hash + type (allowlisted by
+  parseEmailLinkType) + next → verifyOtp({ type, token_hash }) → next (safeNextPath) or postAuthPath; failure →
+  /auth/error. /auth/set-password: "Welcome to Foreglow. Set a password to finish setting up your account.",
+  password + confirm (min 8, show/hide), updateUser({ password }), then a full navigation to / (middleware sends a
+  user with no profile on to /onboarding).
+- SUPABASE EMAIL TEMPLATES THE OWNER MUST SET (Authentication → Emails):
+  - "Invite user":
+      <h2>You're invited to Foreglow</h2><p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/auth/set-password">Accept your invite</a></p>
+  - "Reset password": same route, type=recovery&next=/reset-password, e.g.
+      <h2>Reset your Foreglow password</h2><p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password">Choose a new password</a></p>
+  - {{ .SiteURL }} is Authentication → URL Configuration → Site URL. It must be the production URL (still open
+    under 3.2 below), otherwise invite links point at the default localhost:3000.
+  - /auth/callback stays for OAuth and for any reset email still on the default (PKCE) template.
+- AI routes locked + capped (owner-authorized edit of app/api/** and lib/gemini.ts, this item only; prompts,
+  models and response shapes unchanged): advisor, analyze, chat, scenario, cost-estimate, event-brief,
+  import-profile, structural-risk-radar call requireAiUser(route) (lib/aiGuard.ts) first → 401 {code:
+  "ai_signed_out"} without a Supabase session (getUser via the server client). market-data, tariff-lookup and
+  sanctions-check are untouched.
+  - Limits: AI_LIMITS in lib/aiLimits.ts (60/user/rolling hour, 300/user/UTC day, 1,500/UTC day across all users).
+    429 + Retry-After with {error, code: "ai_rate_limited" | "ai_paused", retryAfterSeconds}; global cap →
+    "AI features are paused until tomorrow."
+  - Only real model calls count. callGeminiWithRetry takes usage hooks: a fresh cache hit or joining an identical
+    in-flight call never reserves; the reservation sits inside the in-flight promise so concurrent identical
+    requests make one call; past a limit a stale cached answer is still served. chat/scenario (no cache) reserve
+    before streaming (reserveStreamingCall). Covered offline by scripts/verify-ai-limits.js (stubbed model via
+    __setModelCallerForVerify).
+  - Shared counts: Supabase table ai_usage (RLS, select-own only) written only by the SECURITY DEFINER function
+    ai_usage_reserve(p_route, p_per_hour, p_per_day, p_global_per_day), which checks and records under an advisory
+    lock. supabase/migrations/20261205_ai_usage.sql. The function clamps passed limits to hard ceilings (120/h,
+    500/day per user, 10,000 global) because any signed-in user could call it directly; raise them there if
+    AI_LIMITS ever goes higher. A real fix would be a service-role key so only the server can call it.
+  - Fallback: if the RPC fails (e.g. migration not applied), that instance counts in memory and logs
+    "[AI] usage store=memory (per instance)" once. The store lives on globalThis (__foreglowAiUsage): each route
+    bundles its own copy of lib/aiGuard.ts, and a module-level store counted per ROUTE (found in browser testing:
+    analyze and radar each counted 1, so a limit of 2 never tripped). In-memory counts are still per serverless
+    instance and reset on a cold start.
+  - Dev-server note: `next dev` recompiles API routes on demand, which wipes that route's Gemini cache
+    (lib/gemini.ts is module-level), so a remounted card can make a real (counted) call in dev where a warm
+    production instance would get a cache hit.
+  - Logs: one line per AI request: [AI] route=<r> user=<uuid|-> outcome=cache_hit|joined_in_flight|model_call
+    (store=supabase|memory)|stale_cache|limited|unauthorized.
+  - UI: every AI panel (AIInsightPanel, AIRiskRadarCard, AIAdvisor, EventBriefPanel, AIChatPanel, ScenarioPlanner,
+    CostImpactPanel, ImportProfileFlow) reads 401/429 with readAiRest() (lib/aiRest.ts) and shows AiRestingNote
+    ("AI insights are resting. Try again in N minutes.") on paper-sunk, keeping anything already loaded. Not
+    ui.errorBox: nothing is broken.
+- OWNER STEPS before merging / right after deploy (none of these can be done from code):
+  [x] Apply supabase/migrations/20261205_ai_usage.sql — live by Dec 6 (advisor log line showed store=supabase).
+  [ ] Supabase → Authentication → Sign In / Providers: turn OFF "Allow new users to sign up". The app hides
+      sign-up, but with it on anyone can still create an account through the public Supabase API with the anon
+      key and then use the AI routes up to the per-user limits. Invites keep working with sign-ups off.
+  [ ] Set the "Invite user" and "Reset password" email templates above, and Site URL (3.2).
+  [ ] Vercel env (Production + Preview): NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_WEBSITE_URL (optional; fallback
+      https://foreglowai.com).
+- Search engines: root layout metadata robots { index: false, follow: false } plus app/robots.ts (Disallow: /).
+  This stays on the app PERMANENTLY, not just until launch: the marketing website is what gets indexed.
+- Site URL: lib/siteUrl.ts siteUrl() = NEXT_PUBLIC_SITE_URL (no trailing slash), else window.location.origin on the
+  client, else https://$VERCEL_PROJECT_PRODUCTION_URL on the server, else "". No code hard-codes a hostname (the
+  only one was the trade-news User-Agent). New env vars (Vercel, Production + Preview): NEXT_PUBLIC_SITE_URL,
+  NEXT_PUBLIC_WEBSITE_URL.
+
 ## Onboarding and auth (v5.1)
 Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in onboarding-reference/).
 - Routes: /signup and /login (AuthScreen: Google + Microsoft behind env flags, 6-digit email code via
@@ -473,12 +556,14 @@ Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in on
   without ports (known limitation).
 - Env flags (Vercel, Production + Preview; unset = hidden): NEXT_PUBLIC_AUTH_GOOGLE=1, NEXT_PUBLIC_AUTH_MICROSOFT=1,
   NEXT_PUBLIC_SETUP_CALL_URL (Calendly/Cal.com link).
-- Manual setup (spec 3.2-3.7), status as of Oct 9, 2026:
+- Manual setup (spec 3.2-3.7), status as of Oct 18, 2026:
   [ ] 3.1 Product domain (until then https://scm-disruption-monitor.vercel.app)
   [~] 3.2 Supabase URL configuration — owner added http://localhost:3000/**; Site URL, production, Vercel
           preview pattern and the new domain still to add
-  [ ] 3.3 Custom SMTP via Resend (built-in sender allows 2 emails/hour — required before real users)
-  [ ] 3.4 Email templates with {{ .Token }} (Magic Link + Confirm signup) and OTP expiry 3600s
+  [~] 3.3 Custom SMTP via Resend — owner configured Oct 18 (auth config reloads seen 19:48/19:49 UTC);
+          end-to-end send not yet confirmed in logs
+  [~] 3.4 Email templates with {{ .Token }} + OTP expiry 3600s — owner configured Oct 18; same caveat.
+          The app expects a 6-digit code: "Email OTP Length" must be 6
   [ ] 3.5 Google (Google Auth Platform) and Microsoft (Entra, Supabase "Azure" provider) apps
   [x] 3.6 profiles.onboarding column — applied to the live project Oct 8, 2026
   [ ] 3.7 Vercel env vars above
@@ -569,6 +654,8 @@ Retries and backoff do not fix this; the per-query cache and ISR do.
 - Commit format: git commit -m "feat: [description]"
 - Do NOT modify /lib/profile.ts, /lib/scoreEvents.ts, /lib/gemini.ts, or any API routes without explicit instruction
   (v5.1: lib/scoreEvents.ts was edited once, under explicit authorization, for entry-port scoring — see below)
+  (v5.2: middleware.ts, the eight Gemini routes in app/api/** and lib/gemini.ts were edited under explicit
+  authorization for invite-only access and AI limits — see "Invite-only access (v5.2)")
 
 ## Design system (First Light)
 Light-only, warm paper ground, dark ink text, editorial serif headings, one signal colour.
@@ -1812,8 +1899,13 @@ v5.0 — First Light redesign + Foreglow rebrand (Oct 6, 2026). Presentation onl
           / 1 empty / 0 failed), GDELT timed out from Vercel (the known v4.8
           limitation, unrelated to this release).
 
-v5.1 — Onboarding + sign-in (Oct 8-9, 2026). Branch feat/onboarding-and-sign-in, one commit per phase,
-        NOT pushed. Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md.
+v5.1 — Onboarding + sign-in (Oct 8-18, 2026). Branch feat/onboarding-and-sign-in, one commit per phase.
+        Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md.
+        Shipped Oct 18: PR #1 (17 commits) fast-forwarded to main at 5bfac84; Vercel production deploy Ready.
+          Live smoke test: /, /signup, /login, /onboarding, /about, /scenarios, /profile, /auth/error,
+          /reset-password all 200 with the right titles; /signup live panel populated; provider buttons hidden
+          (flags unset); /auth/callback?next=//evil.com → /auth/error. Production deployed before the email
+          setup existed (owner's call, made knowing new users couldn't sign up until it was done).
         Phase 1: auth callback / error / reset-password, authProviders + authRouting, sign-out keys,
           lib/supabase-server.ts moved to getAll/setAll (get/set/remove are deprecated in @supabase/ssr 0.10),
           migration applied to live.
@@ -1875,9 +1967,58 @@ v5.1 — Onboarding + sign-in (Oct 8-9, 2026). Branch feat/onboarding-and-sign-i
           profiles.onboarding were not exercised in a browser — agent cannot create accounts), the 1280×800 fit
           by eye (the window would not resize; measured 791px instead), a full keyboard-only pass, narrow widths.
 
+v5.2 — Invite-only access + AI cost limits (Dec 5, 2026). Branch feat/invite-only-access, one commit per item,
+        PR opened, not merged. See "Invite-only access (v5.2)" for the design.
+        Items: (1) PUBLIC_SIGNUP / GUEST_MODE flags, AUTH.emailCode off; (2) middleware access rules; (3) password-
+          first /login with Request a demo; (4) /auth/confirm + /auth/set-password; (5) guest mode off, sample
+          company kept for signed-in users (navbar button + "already set up" notice); (6) AI routes 401 without a
+          session, per-user + global limits counting real model calls only, calm "resting" UI; (7) /profile save
+          sets onboarding.completedAt; (8) reorder banner shows the cards' days of cover (shared daysOfCover —
+          it printed the order quantity before); (9) noindex + robots.txt; (10) env-based site URL.
+        Environment note: this Mac had no git/Node at the start; Xcode CLT was installed by the owner, Node 22.23.5
+          (~/.local/node) and gh 2.106.1 (~/.local/bin) by the agent, and node_modules reinstalled with npm ci (it
+          had been installed on Apple Silicon; @next/swc-darwin-x64 was missing). core.fileMode=false set for the
+          repo (the copied tree showed 177 mode-only changes).
+        Verified: lint (3 pre-existing warnings), verify and build after every item; new harnesses
+          verify-access-routing.js, verify-ai-limits.js, verify-inventory-cover.js plus additions to
+          verify-auth-routing.js and verify-onboarding.js. `next start`: all 8 AI routes 401 signed out with the log
+          line, market-data/tariff-lookup 200, every app page 307 → /login?next=, /signup → /login, bad invite token
+          → /auth/error, robots.txt Disallow: /, noindex meta. Browser (Chrome, dev server): signed-out redirect,
+          wrong-password copy, Show/Hide, owner's own password sign-in (typed by the owner) landing on next=, the
+          dashboard with real data (banner 8/18/0/12 d == cards), sample mode from the navbar and exit, and with
+          perUserPerHour temporarily 2: Advisor, chat, event brief and the radar show the calm note, brief and map
+          stay, no error boxes, no console errors, scenario/cost-estimate/import-profile 429 with Retry-After.
+          That test found the per-route fallback store bug (fixed, see aiGuard globalThis note).
+        Preview fixes (Dec 6, same branch, one commit each): sign-out does a full navigation to /login (it left a
+          guest-style dashboard); sign-in does a full navigation to safe next or / (the URL stayed /login); days on
+          hand everywhere come from lib/inventoryRisk.ts currentDaysOnHand(product, stockContext(profile, dates))
+          — cards/banner, advisor/chat/scenario prompts (clients send stockDates incl. the user's local date, since
+          the server is UTC), scoreEvents' low-inventory check, simulateDisruptionRisk's currentBufferDays and the
+          supplier-health lead-time alert (owner-authorized app/api/** + lib/scoreEvents.ts edit; number only).
+          Advisor cache key includes the current days. Only the profile editor, import, onboarding and the sample
+          profile read the stored inventoryDaysOnHand. Browser-verified on the owner's account: URL / after sign-in,
+          advisor 0 / 7 / 17 d == banner, sign-out → /login. The ai_usage RPC was live (log: store=supabase).
+        NOT verified: invite → set-password end to end (/auth/set-password now also does a full navigation to /,
+          same fix as sign-in, build-checked only), password reset through /auth/confirm, ScenarioPlanner/CostImpactPanel/ImportProfileFlow notes in the browser (their
+          routes were checked by fetch), narrow widths.
+
 ## Known issues / next session notes
-- v5.1: the AI routes (/api/advisor etc.) still read raw inventoryDaysOnHand with no as-of decay, so their
-  numbers can differ from the Inventory panel (protected files; separate decision).
+- v5.2: before merging feat/invite-only-access, do the OWNER STEPS in "Invite-only access (v5.2)" (migration,
+  disable public sign-ups in Supabase, email templates + Site URL, env vars). The invite → set-password flow has
+  NOT been run end to end (needs the template + a real invite).
+- v5.2 found, not fixed (pre-existing): Gemini cache keys in lib/gemini.ts callers are not per user. Advisor/
+  analyze/radar key on profile.updatedAt (practically unique), but cost-estimate keys on supplier.id + event url
+  and import-profile on fileName + first 50 chars, so two accounts with colliding supplier ids or identical files
+  could be served each other's cached result. Now that every caller is a known user, adding the user id to those
+  keys is a small follow-up (protected file; needs authorization).
+- v5.2: the ai_usage_reserve() SQL function is callable by any signed-in user directly (only an anon key exists),
+  so a user could pass their own limits; the hard ceilings in the function cap the damage (500/day per user).
+  Adding SUPABASE_SERVICE_ROLE_KEY and revoking authenticated execute would close it.
+- NEXT SESSION FIRST: owner re-tests email-code sign-up on production with a never-used email (ideally through
+  onboarding to First light). Then verify in Supabase: new auth.users row, last_sign_in_at set, profiles row with
+  onboarding.completedAt. That also covers the never-browser-tested signed-in onboarding save. Then push this
+  CLAUDE.md update (committed locally on main, deliberately not pushed — a push to main deploys production).
+- v5.2 RESOLVED (Dec 6): AI routes now use currentDaysOnHand, so their numbers match the Inventory panel.
 - v5.1 RESOLVED (Oct 18): region-wide supplier matching removed (country-only now); even splits are whole numbers.
 - v5.1 trade-off of country-only matching: a regional event that never names the country (e.g. "typhoon
   hits South China Sea ports") no longer lights up a Taiwan or China supplier in onboarding panels. Accepted
@@ -2082,13 +2223,11 @@ v5.1 — Onboarding + sign-in (Oct 8-9, 2026). Branch feat/onboarding-and-sign-i
 - [ ] Mobile responsiveness (deferred — desktop only for now)
 - [x] Onboarding + sign-in: /onboarding flow, Google/Microsoft/email-code sign-in, sample company,
       setup checklist, inventory as-of dates, entry-port scoring (v5.1, branch — not yet merged)
-- [ ] Inventory numbers disagree between panels: since v5.1 the Inventory cards count down from each
-      product's own stock date, but the Advisor and other AI routes still use the raw profile figure.
-      Aligning them touches app/api/** (protected).
+- [x] Inventory numbers agree between panels and AI routes (currentDaysOnHand, v5.2, Dec 6, 2026)
 - [ ] Morning email sending (then flip ENABLE_EMAIL_BRIEF) (v5.1 follow-up)
 - [ ] Team accounts and invites (then flip ENABLE_TEAMS) (v5.1 follow-up)
 - [ ] Supabase custom auth domain so Google's consent screen shows the Foreglow domain (v5.1 follow-up)
-- [ ] AI routes reading inventoryAsOf (protected; separate decision) (v5.1 follow-up)
+- [x] AI routes reading inventoryAsOf (v5.2, Dec 6, 2026)
 - [ ] Onboarding analytics (step completion / drop-off) once a privacy-friendly tool is chosen (v5.1 follow-up)
 - [ ] Monthly "update your stock levels" reminder email (v5.1 follow-up)
 - [ ] Header "Ask the analyst" button (mockup) instead of the floating launcher — needs a

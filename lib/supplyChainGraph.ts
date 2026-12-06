@@ -1,5 +1,6 @@
 import type { CompanyProfile, SupplyRegion } from "@/lib/profile"
 import { STRUCTURAL_RISKS, StructuralRisk } from "@/lib/structuralRisk"
+import { currentDaysOnHand, type StockContext } from "@/lib/inventoryRisk"
 
 export type GraphNodeType = "tier2-supplier" | "supplier" | "raw-material" | "product-line" | "demand"
 
@@ -269,7 +270,7 @@ export interface ProductDisruptionSimulation {
   productLineId: string
   productLineName: string
   networkDisruptionProbabilityPercent: number
-  currentBufferDays: number // inventoryDaysOnHand - reorderPointDays, as stored (not decayed by days-since-update)
+  currentBufferDays: number // currentDaysOnHand (counted down to today, v5.2) - reorderPointDays
   bufferIsTight: boolean
 }
 
@@ -289,8 +290,9 @@ export function simulateDisruptionRisk(params: {
   hasDisruptionByRegion: Record<string, boolean>
   structuralRisks?: StructuralRisk[]
   trials?: number
+  stock?: StockContext | null // v5.2: omit and the stored figure is used, as before
 }): ProductDisruptionSimulation[] {
-  const { profile, graph, hasDisruptionByRegion, structuralRisks = STRUCTURAL_RISKS, trials = 1000 } = params
+  const { profile, graph, hasDisruptionByRegion, structuralRisks = STRUCTURAL_RISKS, trials = 1000, stock } = params
 
   const probabilisticNodes = Array.from(graph.nodes.values()).filter(
     n => n.type === "supplier" || n.type === "tier2-supplier"
@@ -320,7 +322,7 @@ export function simulateDisruptionRisk(params: {
 
   return profile.productLines.map(product => {
     const hits = hitCounts.get(productNodeId(product.id)) ?? 0
-    const bufferDays = product.inventoryDaysOnHand - product.reorderPointDays
+    const bufferDays = currentDaysOnHand(product, stock) - product.reorderPointDays
     return {
       productLineId: product.id,
       productLineName: product.name,

@@ -4,12 +4,15 @@ import { useState, useEffect } from "react"
 import { useCompanyProfile } from "@/hooks/useCompanyProfile"
 import type { StructuralRiskRadarResponse, RadarFinding } from "@/app/api/structural-risk-radar/route"
 import { ui } from "@/lib/ui"
+import AiRestingNote from "@/components/AiRestingNote"
+import { readAiRest, type AiRest } from "@/lib/aiRest"
 
 export default function AIRiskRadarCard() {
   const { profile, isLoaded } = useCompanyProfile()
   const [radar, setRadar] = useState<StructuralRiskRadarResponse | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState(false)
+  const [rest, setRest] = useState<AiRest | null>(null)
   const [hasFetched, setHasFetched] = useState(false)
 
   useEffect(() => {
@@ -23,11 +26,18 @@ export default function AIRiskRadarCard() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ profile }),
     })
-      .then(res => {
+      .then(async res => {
+        const resting = await readAiRest(res)
+        if (resting) {
+          setRest(resting)
+          return null
+        }
         if (!res.ok) throw new Error("Failed")
-        return res.json()
+        return (await res.json()) as StructuralRiskRadarResponse
       })
-      .then((data: StructuralRiskRadarResponse) => setRadar(data))
+      .then(data => {
+        if (data) setRadar(data)
+      })
       .catch(() => setError(true))
       .finally(() => setIsLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -51,6 +61,8 @@ export default function AIRiskRadarCard() {
           <div className={`${ui.skeleton} h-32 rounded-[10px]`} />
         </div>
       )}
+
+      {!isLoading && !error && rest && !radar && <AiRestingNote rest={rest} />}
 
       {!isLoading && error && (
         <p className={ui.errorBox}>Could not reach the AI risk radar right now. Try refreshing.</p>

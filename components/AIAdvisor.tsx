@@ -3,12 +3,16 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useCompanyProfile } from "@/hooks/useCompanyProfile"
+import { useOnboardingExtras } from "@/hooks/useOnboardingExtras"
+import { stockDatesFor } from "@/lib/inventoryRisk"
 import { useSupplierHealth } from "@/hooks/useSupplierHealth"
 import type { ScoredEvent } from "@/lib/scoreEvents"
 import type { AdvisorResponse, Recommendation } from "@/app/api/advisor/route"
 import type { BriefData } from "@/lib/generateBrief"
 import CostImpactPanel from "@/components/CostImpactPanel"
 import { ui } from "@/lib/ui"
+import AiRestingNote from "@/components/AiRestingNote"
+import { readAiRest, type AiRest } from "@/lib/aiRest"
 
 interface AIAdvisorProps {
   events: ScoredEvent[]
@@ -42,6 +46,8 @@ function Chevron({ open }: { open: boolean }) {
 
 export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
   const { profile, isLoaded } = useCompanyProfile()
+  // Stock dates, so the advisor's days on hand match the Inventory cards (v5.2)
+  const { extras, isLoaded: extrasLoaded } = useOnboardingExtras()
   const { scores: healthScores, isLoaded: healthLoaded } = useSupplierHealth(
     profile?.suppliers ?? []
   )
@@ -51,6 +57,8 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [lastFetched, setLastFetched] = useState<Date | null>(null)
   const [costPanelOpenId, setCostPanelOpenId] = useState<string | null>(null)
+  // 401/429 from the AI route: a calm note; any recommendations already loaded stay.
+  const [rest, setRest] = useState<AiRest | null>(null)
 
   const fetchRecommendations = async () => {
     if (!profile) return
@@ -74,10 +82,17 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
           profile,
           events,
           healthSummary: healthSummary || "No supplier performance data logged yet.",
+          stockDates: stockDatesFor(extras),
         }),
       })
+      const resting = await readAiRest(res)
+      if (resting) {
+        setRest(resting)
+        return
+      }
       if (!res.ok) throw new Error("Failed to fetch recommendations")
       const data: AdvisorResponse = await res.json()
+      setRest(null)
       setAdvisorData(data)
       setLastFetched(new Date())
       onRecsLoaded?.(
@@ -99,10 +114,10 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
   }
 
   useEffect(() => {
-    if (!profile || !isLoaded || !healthLoaded || events.length === 0) return
+    if (!profile || !isLoaded || !healthLoaded || !extrasLoaded || events.length === 0) return
     fetchRecommendations()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.updatedAt, events.length, isLoaded, healthLoaded])
+  }, [profile?.updatedAt, events.length, isLoaded, healthLoaded, extrasLoaded])
 
   // No profile state
   if (isLoaded && !profile) {
@@ -135,6 +150,16 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
             <div className={`${ui.skeleton} h-3 w-5/6`} />
           </div>
         ))}
+      </section>
+    )
+  }
+
+  // Resting (limit reached or signed out) with nothing loaded yet
+  if (rest && !advisorData) {
+    return (
+      <section className={`${ui.card} space-y-3`}>
+        <p className={ui.eyebrow}>AI advisor</p>
+        <AiRestingNote rest={rest} />
       </section>
     )
   }
@@ -173,6 +198,8 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
           Refresh
         </button>
       </div>
+
+      {rest && <AiRestingNote rest={rest} />}
 
       {advisorData.isStale && (
         <p className={`${ui.meta} flex items-center gap-2`}>

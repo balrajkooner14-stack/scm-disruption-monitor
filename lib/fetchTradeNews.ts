@@ -3,6 +3,7 @@ import { DisruptionEvent } from "./types"
 import { TRADE_FEEDS, TradeFeed, matchesDisruptionKeywords, inferRegionFromHeadline } from "./tradeFeeds"
 import { assignCategory, scoreSeverity } from "./fetchDisruptions"
 import { uncachedFetch } from "./uncachedFetch"
+import { siteUrl } from "./siteUrl"
 
 const FEED_TIMEOUT_MS = 10000
 const TOTAL_CAP = 30
@@ -109,13 +110,20 @@ function toEvent(item: NormalisedItem, feed: TradeFeed): DisruptionEvent {
   }
 }
 
+// Publishers see where requests come from; the URL comes from the env
+// (lib/siteUrl.ts), never a hard-coded hostname.
+function userAgent(): string {
+  const url = siteUrl()
+  return url ? `SCM-Disruption-Monitor/1.0 (+${url})` : "SCM-Disruption-Monitor/1.0"
+}
+
 async function fetchOneFeed(feed: TradeFeed): Promise<DisruptionEvent[]> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), FEED_TIMEOUT_MS)
   try {
     const res = await uncachedFetch(feed.url, {
       signal: controller.signal,
-      headers: { "User-Agent": "SCM-Disruption-Monitor/1.0 (+https://scm-disruption-monitor.vercel.app)" },
+      headers: { "User-Agent": userAgent() },
     })
     if (!res.ok) throw new Error(`${feed.publisher} responded with ${res.status}`)
     const xml = await res.text()

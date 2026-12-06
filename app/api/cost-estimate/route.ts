@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { CompanyProfile, Supplier } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { callGeminiWithRetry } from "@/lib/gemini"
+import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 
 export const maxDuration = 30
 
@@ -25,6 +26,10 @@ export interface CostEstimateResponse {
 }
 
 export async function POST(req: NextRequest) {
+  // Signed-in only, with per-user and global limits on real model calls (lib/aiGuard.ts).
+  const gate = await requireAiUser("cost-estimate")
+  if (!gate.ok) return gate.response
+
   try {
     const { profile, event, supplier } = (await req.json()) as {
       profile: CompanyProfile
@@ -113,6 +118,7 @@ Respond ONLY with valid JSON. No markdown, no backticks.
       maxRetries: 3,
       thinkingBudget: 0,
       prompt,
+      usage: gate.usage,
     })
 
     const cleaned = text
@@ -131,6 +137,8 @@ Respond ONLY with valid JSON. No markdown, no backticks.
 
     return NextResponse.json(result)
   } catch (error) {
+    const limited = aiLimitResponse(error)
+    if (limited) return limited
     console.error("Cost estimate error:", error)
     return NextResponse.json(
       { error: "Failed to generate cost estimate" },

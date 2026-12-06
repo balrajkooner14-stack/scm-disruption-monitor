@@ -7,6 +7,8 @@ import { computeDaysOnHand, matchSupplierByName, wholeNumberShares } from "@/lib
 import type { ImportResult, ImportedSupplier, ImportedProductLine } from "@/app/api/import-profile/route"
 import type { CompanyProfile, Supplier, ProductLine } from "@/lib/profile"
 import { ui } from "@/lib/ui"
+import AiRestingNote from "@/components/AiRestingNote"
+import { readAiRest, type AiRest } from "@/lib/aiRest"
 
 /** What the onboarding import step shows about the read ("3 sheets read in 9 seconds"). */
 export interface ImportMeta {
@@ -59,6 +61,9 @@ export default function ImportProfileFlow({
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
+  // 401/429 from /api/import-profile: calm note on the upload step; the file
+  // can be dropped again once the AI is available.
+  const [rest, setRest] = useState<AiRest | null>(null)
 
   const [editedSuppliers, setEditedSuppliers] = useState<ImportedSupplier[]>([])
   const [editedProducts, setEditedProducts] = useState<ImportedProductLine[]>([])
@@ -66,6 +71,7 @@ export default function ImportProfileFlow({
   const processFile = async (file: File) => {
     setFileName(file.name)
     setError(null)
+    setRest(null)
     setStep("processing")
     const startedAt = Date.now()
 
@@ -78,6 +84,12 @@ export default function ImportProfileFlow({
         body: JSON.stringify({ extractedData: aiData, fileName: file.name }),
       })
 
+      const resting = await readAiRest(res)
+      if (resting) {
+        setRest(resting)
+        setStep("upload")
+        return
+      }
       if (!res.ok) throw new Error("Failed to interpret file")
       const result: ImportResult = await res.json()
 
@@ -219,6 +231,7 @@ export default function ImportProfileFlow({
     return (
       <div className="space-y-4">
         {error && <p className={ui.errorBox}>{error}</p>}
+        {rest && <AiRestingNote rest={rest} />}
 
         <label
           onDragOver={e => { e.preventDefault(); setIsDragOver(true) }}
