@@ -35,6 +35,7 @@
     "../lib/aiRest.ts",
     "../lib/gemini.ts",
     "../lib/siteUrl.ts",
-    "../lib/aiCacheKeys.ts"
+    "../lib/aiCacheKeys.ts",
+    "../lib/loginHeadlines.ts"
   ]
 }
