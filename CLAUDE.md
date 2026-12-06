@@ -458,7 +458,8 @@ kept in the code behind flags so it can return.
 - Accept invite: /auth/confirm (route handler, Supabase SSR token-hash pattern): token_hash + type (allowlisted by
   parseEmailLinkType) + next → verifyOtp({ type, token_hash }) → next (safeNextPath) or postAuthPath; failure →
   /auth/error. /auth/set-password: "Welcome to Foreglow. Set a password to finish setting up your account.",
-  password + confirm (min 8, show/hide), updateUser({ password }), then postAuthPath (no profile → /onboarding).
+  password + confirm (min 8, show/hide), updateUser({ password }), then a full navigation to / (middleware sends a
+  user with no profile on to /onboarding).
 - SUPABASE EMAIL TEMPLATES THE OWNER MUST SET (Authentication → Emails):
   - "Invite user":
       <h2>You're invited to Foreglow</h2><p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/auth/set-password">Accept your invite</a></p>
@@ -1997,8 +1998,8 @@ v5.2 — Invite-only access + AI cost limits (Dec 5, 2026). Branch feat/invite-o
           Advisor cache key includes the current days. Only the profile editor, import, onboarding and the sample
           profile read the stored inventoryDaysOnHand. Browser-verified on the owner's account: URL / after sign-in,
           advisor 0 / 7 / 17 d == banner, sign-out → /login. The ai_usage RPC was live (log: store=supabase).
-        NOT verified: invite → set-password end to end (and /auth/set-password still uses router.replace, so its
-          URL may lag the same way sign-in did), password reset through /auth/confirm, ScenarioPlanner/CostImpactPanel/ImportProfileFlow notes in the browser (their
+        NOT verified: invite → set-password end to end (/auth/set-password now also does a full navigation to /,
+          same fix as sign-in, build-checked only), password reset through /auth/confirm, ScenarioPlanner/CostImpactPanel/ImportProfileFlow notes in the browser (their
           routes were checked by fetch), narrow widths.
 
 ## Known issues / next session notes

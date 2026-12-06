@@ -1,12 +1,10 @@
 "use client"
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import Logo from "@/components/ui/Logo"
 import PasswordInput from "@/components/auth/PasswordInput"
 import { createClient } from "@/lib/supabase"
 import { useAuth } from "@/hooks/useAuth"
-import { postAuthPath } from "@/lib/authRouting"
 import { BRAND } from "@/lib/brand"
 import { ui } from "@/lib/ui"
 
@@ -18,7 +16,6 @@ const MIN_LENGTH = 8
 export default function SetPasswordPage() {
   const { user, isLoading } = useAuth()
   const supabase = useMemo(() => createClient(), [])
-  const router = useRouter()
   const [password, setPassword] = useState("")
   const [confirm, setConfirm] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -47,9 +44,10 @@ export default function SetPasswordPage() {
       setIsSaving(false)
       return
     }
-    // New invitees have no profile yet, so this is normally /onboarding.
-    router.replace(await postAuthPath(supabase, user.id))
-    router.refresh()
+    // A full navigation, as after sign-in: a client transition could leave the
+    // address bar on /auth/set-password. Middleware sends a new invitee (no
+    // profile yet) on from / to /onboarding.
+    window.location.assign("/")
   }
 
   return (
