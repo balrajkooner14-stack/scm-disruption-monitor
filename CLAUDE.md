@@ -500,9 +500,7 @@ kept in the code behind flags so it can return.
     ("AI insights are resting. Try again in N minutes.") on paper-sunk, keeping anything already loaded. Not
     ui.errorBox: nothing is broken.
 - OWNER STEPS before merging / right after deploy (none of these can be done from code):
-  [ ] Apply supabase/migrations/20261205_ai_usage.sql in the Supabase SQL editor (the agent's Supabase connector
-      failed with "password authentication failed" on Dec 5, so it was NOT applied). Until then every instance
-      logs "usage store=memory" and limits are per instance.
+  [x] Apply supabase/migrations/20261205_ai_usage.sql — live by Dec 6 (advisor log line showed store=supabase).
   [ ] Supabase → Authentication → Sign In / Providers: turn OFF "Allow new users to sign up". The app hides
       sign-up, but with it on anyone can still create an account through the public Supabase API with the anon
       key and then use the AI routes up to the per-user limits. Invites keep working with sign-ups off.
@@ -1990,8 +1988,17 @@ v5.2 — Invite-only access + AI cost limits (Dec 5, 2026). Branch feat/invite-o
           perUserPerHour temporarily 2: Advisor, chat, event brief and the radar show the calm note, brief and map
           stay, no error boxes, no console errors, scenario/cost-estimate/import-profile 429 with Retry-After.
           That test found the per-route fallback store bug (fixed, see aiGuard globalThis note).
-        NOT verified: the ai_usage table path (migration not applied), invite → set-password end to end, password
-          reset through /auth/confirm, ScenarioPlanner/CostImpactPanel/ImportProfileFlow notes in the browser (their
+        Preview fixes (Dec 6, same branch, one commit each): sign-out does a full navigation to /login (it left a
+          guest-style dashboard); sign-in does a full navigation to safe next or / (the URL stayed /login); days on
+          hand everywhere come from lib/inventoryRisk.ts currentDaysOnHand(product, stockContext(profile, dates))
+          — cards/banner, advisor/chat/scenario prompts (clients send stockDates incl. the user's local date, since
+          the server is UTC), scoreEvents' low-inventory check, simulateDisruptionRisk's currentBufferDays and the
+          supplier-health lead-time alert (owner-authorized app/api/** + lib/scoreEvents.ts edit; number only).
+          Advisor cache key includes the current days. Only the profile editor, import, onboarding and the sample
+          profile read the stored inventoryDaysOnHand. Browser-verified on the owner's account: URL / after sign-in,
+          advisor 0 / 7 / 17 d == banner, sign-out → /login. The ai_usage RPC was live (log: store=supabase).
+        NOT verified: invite → set-password end to end (and /auth/set-password still uses router.replace, so its
+          URL may lag the same way sign-in did), password reset through /auth/confirm, ScenarioPlanner/CostImpactPanel/ImportProfileFlow notes in the browser (their
           routes were checked by fetch), narrow widths.
 
 ## Known issues / next session notes
@@ -2010,8 +2017,7 @@ v5.2 — Invite-only access + AI cost limits (Dec 5, 2026). Branch feat/invite-o
   onboarding to First light). Then verify in Supabase: new auth.users row, last_sign_in_at set, profiles row with
   onboarding.completedAt. That also covers the never-browser-tested signed-in onboarding save. Then push this
   CLAUDE.md update (committed locally on main, deliberately not pushed — a push to main deploys production).
-- v5.1: the AI routes (/api/advisor etc.) still read raw inventoryDaysOnHand with no as-of decay, so their
-  numbers can differ from the Inventory panel (protected files; separate decision).
+- v5.2 RESOLVED (Dec 6): AI routes now use currentDaysOnHand, so their numbers match the Inventory panel.
 - v5.1 RESOLVED (Oct 18): region-wide supplier matching removed (country-only now); even splits are whole numbers.
 - v5.1 trade-off of country-only matching: a regional event that never names the country (e.g. "typhoon
   hits South China Sea ports") no longer lights up a Taiwan or China supplier in onboarding panels. Accepted
@@ -2216,13 +2222,11 @@ v5.2 — Invite-only access + AI cost limits (Dec 5, 2026). Branch feat/invite-o
 - [ ] Mobile responsiveness (deferred — desktop only for now)
 - [x] Onboarding + sign-in: /onboarding flow, Google/Microsoft/email-code sign-in, sample company,
       setup checklist, inventory as-of dates, entry-port scoring (v5.1, branch — not yet merged)
-- [ ] Inventory numbers disagree between panels: since v5.1 the Inventory cards count down from each
-      product's own stock date, but the Advisor and other AI routes still use the raw profile figure.
-      Aligning them touches app/api/** (protected).
+- [x] Inventory numbers agree between panels and AI routes (currentDaysOnHand, v5.2, Dec 6, 2026)
 - [ ] Morning email sending (then flip ENABLE_EMAIL_BRIEF) (v5.1 follow-up)
 - [ ] Team accounts and invites (then flip ENABLE_TEAMS) (v5.1 follow-up)
 - [ ] Supabase custom auth domain so Google's consent screen shows the Foreglow domain (v5.1 follow-up)
-- [ ] AI routes reading inventoryAsOf (protected; separate decision) (v5.1 follow-up)
+- [x] AI routes reading inventoryAsOf (v5.2, Dec 6, 2026)
 - [ ] Onboarding analytics (step completion / drop-off) once a privacy-friendly tool is chosen (v5.1 follow-up)
 - [ ] Monthly "update your stock levels" reminder email (v5.1 follow-up)
 - [ ] Header "Ask the analyst" button (mockup) instead of the floating launcher — needs a
