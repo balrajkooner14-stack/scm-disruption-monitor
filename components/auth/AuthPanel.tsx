@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import type { AuthError } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase"
 import { AUTH, SETUP_CALL_URL, WEBSITE_URL } from "@/lib/authProviders"
 import { GUEST_MODE, PUBLIC_SIGNUP } from "@/lib/featureFlags"
 import PasswordInput from "@/components/auth/PasswordInput"
-import { postAuthPath, safeNextPath } from "@/lib/authRouting"
+import { safeNextPath } from "@/lib/authRouting"
 import { BRAND } from "@/lib/brand"
 import { ui } from "@/lib/ui"
 
@@ -79,7 +79,6 @@ const linkClass = "text-ember transition-colors hover:text-ember-deep"
 
 export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?: string }) {
   const supabase = useMemo(() => createClient(), [])
-  const router = useRouter()
   const searchParams = useSearchParams()
   const next = safeNextPath(nextProp ?? searchParams.get("next"))
 
@@ -106,10 +105,12 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
     return () => clearTimeout(t)
   }, [resendIn])
 
-  const routeAfterAuth = async (userId: string) => {
-    const destination = next ?? (await postAuthPath(supabase, userId))
-    router.replace(destination)
-    router.refresh()
+  // A full navigation, not router.replace: a client transition rendered the
+  // dashboard while the address bar stayed on /login (v5.2 preview bug). The
+  // new request carries the fresh session cookie, so middleware sends a user
+  // with no profile on from / to /onboarding.
+  const routeAfterAuth = () => {
+    window.location.assign(next ?? "/")
   }
 
   const clearMessages = () => {
@@ -169,7 +170,7 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
       verifyingRef.current = false
       return
     }
-    await routeAfterAuth(data.user.id)
+    routeAfterAuth()
   }
 
   const handleCodeChange = (value: string) => {
@@ -191,7 +192,7 @@ export default function AuthPanel({ mode, next: nextProp }: { mode: Mode; next?:
       setBusy(false)
       return
     }
-    await routeAfterAuth(data.user.id)
+    routeAfterAuth()
   }
 
   const handleForgotPassword = async () => {
