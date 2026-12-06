@@ -47,6 +47,10 @@ export function useAuth() {
       try { localStorage.removeItem(key) } catch {}
     })
     exitDemoMode()
+    // A full navigation, so nothing from the signed-in session stays on
+    // screen: staying put left a guest-style dashboard ("Set up your profile",
+    // "Sign in") that the invite-only app no longer offers (v5.2).
+    window.location.assign("/login")
   }
 
   return { user, session, isLoading, signOut }
