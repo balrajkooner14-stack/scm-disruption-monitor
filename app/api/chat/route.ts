@@ -3,6 +3,7 @@ import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { geminiClient, isRateLimitError } from "@/lib/gemini"
 import { requireAiUser, reserveStreamingCall } from "@/lib/aiGuard"
+import { currentDaysOnHand, stockContext, type StockDates } from "@/lib/inventoryRisk"
 
 export const maxDuration = 30
 
@@ -14,11 +15,13 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json()
-    const { messages, profile, events } = body as {
+    const { messages, profile, events, stockDates } = body as {
       messages: { role: "user" | "assistant"; content: string }[]
       profile: CompanyProfile | null
       events: ScoredEvent[]
+      stockDates?: StockDates // v5.2: so days on hand match the Inventory cards
     }
+    const stock = profile ? stockContext(profile, stockDates) : null
 
     if (
       !process.env.GEMINI_API_KEY ||
@@ -45,7 +48,7 @@ COMPANY PROFILE:
 Company: ${profile.companyName}
 Sector: ${profile.sector}
 Suppliers: ${profile.suppliers.map(s => `${s.name} (${s.country}, ${s.sharePercent}% of supply)`).join(", ")}
-Product Lines: ${profile.productLines.map(p => `${p.name} (${p.inventoryDaysOnHand} days inventory)`).join(", ")}
+Product Lines: ${profile.productLines.map(p => `${p.name} (${currentDaysOnHand(p, stock)} days inventory)`).join(", ")}
 Pain Points: ${profile.painPoints.join(", ")}
 Trade Lanes: ${profile.tradeLanes.join(", ")}
 `

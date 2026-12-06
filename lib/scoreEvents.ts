@@ -1,6 +1,7 @@
 import { DisruptionEvent } from "@/lib/types"
 import { CompanyProfile } from "@/lib/profile"
 import { matchEventsToPorts, portName } from "@/lib/ports"
+import { currentDaysOnHand, type StockContext } from "@/lib/inventoryRisk"
 
 export interface ScoredEvent extends DisruptionEvent {
   relevanceScore: number      // 0–100
@@ -11,10 +12,11 @@ export interface ScoredEvent extends DisruptionEvent {
 export function scoreEventsForProfile(
   events: DisruptionEvent[],
   profile: CompanyProfile,
-  entryPorts?: string[]       // OnboardingExtras.entryPorts (v5.1); optional
+  entryPorts?: string[],      // OnboardingExtras.entryPorts (v5.1); optional
+  stock?: StockContext | null // v5.2: days on hand counted to today (lib/inventoryRisk.ts)
 ): ScoredEvent[] {
   return events
-    .map(event => scoreEvent(event, profile, entryPorts ?? []))
+    .map(event => scoreEvent(event, profile, entryPorts ?? [], stock ?? null))
     .sort((a, b) => b.relevanceScore - a.relevanceScore)
 }
 
@@ -25,7 +27,8 @@ const ENTRY_PORT_POINTS = 15
 function scoreEvent(
   event: DisruptionEvent,
   profile: CompanyProfile,
-  entryPorts: string[]
+  entryPorts: string[],
+  stock: StockContext | null
 ): ScoredEvent {
   let score = 0
   const reasons: string[] = []
@@ -136,7 +139,7 @@ function scoreEvent(
   // this is a critical or warning event in a supplier region,
   // boost the score
   const lowInventoryProducts = profile.productLines.filter(
-    p => p.inventoryDaysOnHand < 15
+    p => currentDaysOnHand(p, stock) < 15
   )
   if (
     lowInventoryProducts.length > 0 &&
@@ -146,7 +149,7 @@ function scoreEvent(
     score += 10
     reasons.push(
       `Low inventory alert: ${lowInventoryProducts[0].name} has ` +
-      `only ${lowInventoryProducts[0].inventoryDaysOnHand} days on hand`
+      `only ${currentDaysOnHand(lowInventoryProducts[0], stock)} days on hand`
     )
   }
 

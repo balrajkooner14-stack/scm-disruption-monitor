@@ -40,5 +40,44 @@ check("disruption in the supplier region compounds", disrupted.compoundingDisrup
 check("unknown stock never reaches the banner",
   reorderBanner(calculateInventoryRisk(profile, {}, 50, { inventoryAsOf: { g: "2026-10-09" }, inventoryUnknown: ["v"], now }).products).items.map(i => i.productName), ["Gaskets"]);
 
+// v5.2: every AI prompt and in-app figure reads currentDaysOnHand(), the same
+// number the cards and banner show. Before, the advisor sent the raw stored
+// inventoryDaysOnHand (60 / 40 here) while the banner said 18 / 10.
+const { advisorProductSummary, currentDaysOnHand, stockContext, stockDatesFor } = require("../.verify/inventoryRisk.js");
+const { scoreEventsForProfile } = require("../.verify/scoreEvents.js");
+const { buildGraph, simulateDisruptionRisk } = require("../.verify/supplyChainGraph.js");
+const asOf = { g: "2026-10-09", v: "2026-10-21", h: "2026-11-20" };
+// What the advisor route builds from the request: stock dates + the user's local date.
+const serverCtx = stockContext(profile, { inventoryAsOf: asOf, today: "2026-11-20" }, now);
+const summary = advisorProductSummary(profile.productLines, serverCtx);
+const summaryDays = Object.fromEntries(summary.split("\n").map(l => {
+  const m = l.match(/^- (.+): (\d+) days inventory on hand/);
+  return [m[1], Number(m[2])];
+}));
+check("advisor product summary days == card days", summaryDays, cards);
+check("advisor summary days == banner days for every banner product",
+  banner.items.every(i => summaryDays[i.productName] === i.daysOfCover), true);
+check("advisor summary text unchanged apart from the number", summary.split("\n")[0], "- Gaskets: 18 days inventory on hand, reorder at 20 days");
+check("raw stored figures are not sent", /\b(60|40) days inventory/.test(summary), false);
+// The server runs in UTC: a US evening request is already the next UTC day.
+// `today` (the user's date) wins over the server clock.
+const serverNextDay = new Date(2026, 10, 21, 3);
+check("user's local date wins over the server clock",
+  currentDaysOnHand(profile.productLines[0], stockContext(profile, { inventoryAsOf: asOf, today: "2026-11-20" }, serverNextDay)), 18);
+check("stockDatesFor carries the user's local date", stockDatesFor({ inventoryAsOf: asOf }, now).today, "2026-11-20");
+check("no stock date: counts down from the profile update, like the cards",
+  currentDaysOnHand(profile.productLines[2], stockContext(profile, null, now)), 150);
+check("unknown stock is 0", currentDaysOnHand(profile.productLines[1], stockContext(profile, { inventoryUnknown: ["v"] }, now)), 0);
+check("no context: the stored figure (unchanged callers)", currentDaysOnHand(profile.productLines[0]), 60);
+// Scorer low-inventory reason and the network simulation use the same figure.
+const ev = { id: "e", title: "Port congestion in Vietnam delays cargo", url: "", source: "", region: "Asia Pacific", category: "Port", severity: 2, date: "2026-11-20" };
+const scored = scoreEventsForProfile([ev], { ...profile, tradeLanes: [], painPoints: [], primaryMarkets: [] }, [], serverCtx)[0];
+// Only the first reason is displayed, so check the boost itself: the raw
+// figures (60 / 40) aren't under 15 days, today's (Valves 10) are.
+const rawScored = scoreEventsForProfile([ev], { ...profile, tradeLanes: [], painPoints: [], primaryMarkets: [] }, [])[0];
+check("scorer low-inventory boost uses current days (+10 only with today's figures)", scored.relevanceScore - rawScored.relevanceScore, 10);
+const sim = simulateDisruptionRisk({ profile, graph: buildGraph(profile), hasDisruptionByRegion: {}, trials: 10, stock: serverCtx });
+check("simulation buffer = current days - reorder point", sim.map(p => p.currentBufferDays), [18 - 20, 10 - 15, 200 - 20]);
+
 if (failed) { console.log(`${failed} FAILED`); process.exit(1); }
 console.log("all passed");

@@ -2,6 +2,8 @@
 
 import { useState, useRef, useEffect } from "react"
 import { useCompanyProfile } from "@/hooks/useCompanyProfile"
+import { useOnboardingExtras } from "@/hooks/useOnboardingExtras"
+import { stockDatesFor } from "@/lib/inventoryRisk"
 import type { ScoredEvent } from "@/lib/scoreEvents"
 import { ui } from "@/lib/ui"
 import AiRestingNote from "@/components/AiRestingNote"
@@ -36,6 +38,7 @@ const STARTER_QUESTIONS_NO_PROFILE = [
 
 export default function AIChatPanel({ events }: AIChatPanelProps) {
   const { profile } = useCompanyProfile()
+  const { extras } = useOnboardingExtras()
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState("")
   // 401/429 from /api/chat: calm note above the input; the conversation stays.
@@ -118,6 +121,7 @@ export default function AIChatPanel({ events }: AIChatPanelProps) {
           messages: updatedMessages,
           profile,
           events,
+          stockDates: stockDatesFor(extras),
         }),
         signal: abortRef.current.signal,
       })

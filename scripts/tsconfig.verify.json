@@ -26,6 +26,8 @@
     "../lib/demoMode.ts",
     "../lib/guestCarryOver.ts",
     "../lib/inventoryRisk.ts",
+    "../lib/supplyChainGraph.ts",
+    "../lib/scoreEvents.ts",
     "../lib/accessRouting.ts",
     "../lib/featureFlags.ts",
     "../lib/authProviders.ts",

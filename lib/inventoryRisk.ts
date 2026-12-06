@@ -1,5 +1,5 @@
-import { CompanyProfile, Supplier } from "@/lib/profile"
-import { daysSinceLocalDate } from "@/lib/asOfDates"
+import { CompanyProfile, ProductLine, Supplier } from "@/lib/profile"
+import { daysSinceLocalDate, localToday, parseLocalDate } from "@/lib/asOfDates"
 
 export type RiskLevel = "critical" | "warning" | "safe" | "unknown"
 
@@ -34,6 +34,102 @@ export interface InventoryRiskOptions {
   now?: Date
 }
 
+/**
+ * What a client sends with an AI request (v5.2) so the server counts stock the
+ * same way the Inventory cards do: OnboardingExtras' stock dates plus the
+ * user's own calendar date. `today` matters because stock dates are LOCAL
+ * calendar dates and the server runs in UTC: an evening request from the US
+ * would otherwise count one extra day.
+ */
+export interface StockDates {
+  inventoryAsOf?: Record<string, string>
+  inventoryUnknown?: string[]
+  /** The user's local date, YYYY-MM-DD (localToday() in lib/asOfDates.ts). */
+  today?: string
+}
+
+/** StockDates for an AI request, from the user's OnboardingExtras (client side). */
+export function stockDatesFor(
+  extras?: { inventoryAsOf?: Record<string, string>; inventoryUnknown?: string[] } | null,
+  now?: Date,
+): StockDates {
+  return {
+    inventoryAsOf: extras?.inventoryAsOf,
+    inventoryUnknown: extras?.inventoryUnknown,
+    today: localToday(now),
+  }
+}
+
+/**
+ * The advisor prompt's "THEIR INVENTORY STATUS" lines (text unchanged since
+ * v2.0; v5.2 only swapped the number for currentDaysOnHand). Kept here, not in
+ * the route, so scripts/verify-inventory-cover.js can check it against the
+ * reorder banner.
+ */
+export function advisorProductSummary(
+  productLines: Pick<ProductLine, "id" | "name" | "inventoryDaysOnHand" | "reorderPointDays">[],
+  ctx?: StockContext | null,
+): string {
+  return productLines
+    .map(p =>
+      `- ${p.name}: ${currentDaysOnHand(p, ctx)} days inventory on hand, ` +
+      `reorder at ${p.reorderPointDays} days`
+    )
+    .join("\n")
+}
+
+/** Everything currentDaysOnHand() needs; build it with stockContext(). */
+export interface StockContext extends StockDates {
+  /** Fallback elapsed days for products with no stock date: days since profile.updatedAt. */
+  daysSinceProfileUpdate: number
+  now?: Date
+}
+
+export function stockContext(
+  profile: Pick<CompanyProfile, "updatedAt">,
+  dates?: StockDates | null,
+  now?: Date,
+): StockContext {
+  return {
+    inventoryAsOf: dates?.inventoryAsOf,
+    inventoryUnknown: dates?.inventoryUnknown,
+    today: dates?.today,
+    daysSinceProfileUpdate: profile.updatedAt ? getDaysSinceDate(profile.updatedAt, now) : 0,
+    now,
+  }
+}
+
+function elapsedSince(asOf: string, ctx: StockContext): number | null {
+  if (ctx.today) {
+    const from = parseLocalDate(asOf)
+    const to = parseLocalDate(ctx.today)
+    if (from && to) return Math.max(0, Math.round((to.getTime() - from.getTime()) / 86_400_000))
+  }
+  return daysSinceLocalDate(asOf, ctx.now)
+}
+
+/**
+ * Days of stock left TODAY: the stored figure counted down from the product's
+ * own stock date (or from the profile's last update when it has none), never
+ * below 0; 0 when the stock level was skipped. THE one place this is worked
+ * out (v5.2): the Inventory cards and reorder banner (via
+ * calculateInventoryRisk), the advisor / chat / scenario prompts, the
+ * scorer's low-inventory check, the network simulation and the supplier
+ * health lead-time alert all read it. The stored inventoryDaysOnHand is what
+ * the user typed on the count date; only the profile editor, import and
+ * onboarding (which edit that stored value) should read it directly.
+ */
+export function currentDaysOnHand(
+  product: Pick<ProductLine, "id" | "inventoryDaysOnHand">,
+  ctx?: StockContext | null,
+): number {
+  if (!ctx) return Math.max(0, product.inventoryDaysOnHand)
+  if ((ctx.inventoryUnknown ?? []).includes(product.id)) return 0
+  const asOf = ctx.inventoryAsOf?.[product.id]
+  const elapsed = asOf ? elapsedSince(asOf, ctx) ?? ctx.daysSinceProfileUpdate : ctx.daysSinceProfileUpdate
+  return Math.max(0, product.inventoryDaysOnHand - elapsed)
+}
+
 export interface InventorySnapshot {
   products: ProductRisk[]
   criticalCount: number
@@ -48,13 +144,18 @@ export function calculateInventoryRisk(
   daysSinceProfileUpdate: number = 0,
   opts?: InventoryRiskOptions
 ): InventorySnapshot {
+  const ctx: StockContext = {
+    inventoryAsOf: opts?.inventoryAsOf,
+    inventoryUnknown: opts?.inventoryUnknown,
+    daysSinceProfileUpdate,
+    now: opts?.now,
+  }
   const products: ProductRisk[] = profile.productLines.map(product => {
     // Count down from this product's own stock date when one is recorded;
     // otherwise from the profile's last update (the pre-v5.1 behaviour).
     const asOf = opts?.inventoryAsOf?.[product.id] ?? null
-    const elapsed = asOf ? daysSinceLocalDate(asOf, opts?.now) ?? daysSinceProfileUpdate : daysSinceProfileUpdate
     const stockKnown = !(opts?.inventoryUnknown ?? []).includes(product.id)
-    const daysRemaining = stockKnown ? Math.max(0, product.inventoryDaysOnHand - elapsed) : 0
+    const daysRemaining = currentDaysOnHand(product, ctx)
 
     const primarySupplier = (() => {
       if (product.primarySupplierId) {
@@ -149,9 +250,8 @@ export function calculateInventoryRisk(
   }
 }
 
-export function getDaysSinceDate(isoDateString: string): number {
+export function getDaysSinceDate(isoDateString: string, now: Date = new Date()): number {
   const then = new Date(isoDateString)
-  const now = new Date()
   const diffMs = now.getTime() - then.getTime()
   return Math.floor(diffMs / (1000 * 60 * 60 * 24))
 }

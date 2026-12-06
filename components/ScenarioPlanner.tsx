@@ -3,6 +3,8 @@
 import { useState, useRef } from "react"
 import Link from "next/link"
 import { useCompanyProfile } from "@/hooks/useCompanyProfile"
+import { useOnboardingExtras } from "@/hooks/useOnboardingExtras"
+import { stockDatesFor } from "@/lib/inventoryRisk"
 import type { ScoredEvent } from "@/lib/scoreEvents"
 import type { ScenarioInput } from "@/app/api/scenario/route"
 import { ui } from "@/lib/ui"
@@ -99,6 +101,7 @@ function Chevron({ open }: { open: boolean }) {
 
 export default function ScenarioPlanner({ events, defaultOpen }: ScenarioPlannerProps) {
   const { profile, isLoaded } = useCompanyProfile()
+  const { extras } = useOnboardingExtras()
   const [isOpen, setIsOpen] = useState(defaultOpen ?? false)
   const [isStreaming, setIsStreaming] = useState(false)
   const [result, setResult] = useState<string>("")
@@ -137,7 +140,7 @@ export default function ScenarioPlanner({ events, defaultOpen }: ScenarioPlanner
       const res = await fetch("/api/scenario", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scenario, profile, events }),
+        body: JSON.stringify({ scenario, profile, events, stockDates: stockDatesFor(extras) }),
         signal: abortRef.current.signal,
       })
 

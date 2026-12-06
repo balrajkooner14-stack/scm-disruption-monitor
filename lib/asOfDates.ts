@@ -16,3 +16,9 @@ export function daysSinceLocalDate(ymd: string, now: Date = new Date()): number 
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   return Math.max(0, Math.round((today.getTime() - d.getTime()) / 86_400_000))
 }
+
+/** The user's local calendar date as YYYY-MM-DD (sent with AI requests, v5.2). */
+export function localToday(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}

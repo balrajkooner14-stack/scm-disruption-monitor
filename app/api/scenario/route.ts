@@ -4,6 +4,7 @@ import { ScoredEvent } from "@/lib/scoreEvents"
 import { geminiClient, isRateLimitError } from "@/lib/gemini"
 import { requireAiUser, reserveStreamingCall } from "@/lib/aiGuard"
 import { buildGraph, findNodesByRegionOrCountry, summarizeDownstreamImpact } from "@/lib/supplyChainGraph"
+import { currentDaysOnHand, stockContext, type StockDates } from "@/lib/inventoryRisk"
 
 export const maxDuration = 30
 
@@ -23,10 +24,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json()
-    const { scenario, profile, events } = body as {
+    const { scenario, profile, events, stockDates } = body as {
       scenario: ScenarioInput
       profile: CompanyProfile
       events: ScoredEvent[]
+      stockDates?: StockDates // v5.2: so days on hand match the Inventory cards
     }
 
     if (
@@ -48,9 +50,11 @@ export async function POST(req: NextRequest) {
       .map(e => `- ${e.title} (${e.category}, ${e.severity === 3 ? "CRITICAL" : "WARNING"})`)
       .join("\n")
 
+    const stock = stockContext(profile, stockDates)
     const inventoryRisk = profile.productLines.map(p => {
       const daysAtRisk = scenario.durationWeeks * 7
-      const daysBuffer = p.inventoryDaysOnHand - p.reorderPointDays
+      const onHand = currentDaysOnHand(p, stock)
+      const daysBuffer = onHand - p.reorderPointDays
       const status =
         daysBuffer < daysAtRisk
           ? "STOCKOUT RISK"
@@ -58,7 +62,7 @@ export async function POST(req: NextRequest) {
           ? "TIGHT"
           : "ADEQUATE"
       return (
-        `${p.name}: ${p.inventoryDaysOnHand} days on hand, ` +
+        `${p.name}: ${onHand} days on hand, ` +
         `reorder at ${p.reorderPointDays} days — ${status} for ` +
         `${scenario.durationWeeks}-week disruption`
       )

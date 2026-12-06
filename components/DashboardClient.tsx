@@ -32,7 +32,7 @@ import { useCompanyProfile } from "@/hooks/useCompanyProfile"
 import { useOnboardingExtras } from "@/hooks/useOnboardingExtras"
 import { useDisruptionHistory } from "@/hooks/useDisruptionHistory"
 import { scoreEventsForProfile, ScoredEvent } from "@/lib/scoreEvents"
-import { calculateInventoryRisk, getDaysSinceDate, calculateOrderRecommendation } from "@/lib/inventoryRisk"
+import { calculateInventoryRisk, getDaysSinceDate, calculateOrderRecommendation, stockContext } from "@/lib/inventoryRisk"
 import { calculateConcentrationRisk } from "@/lib/concentrationRisk"
 import { findSinglePointsOfFailure } from "@/lib/supplyChainGraph"
 import { ENABLE_SANCTIONS_SCREENING } from "@/lib/featureFlags"
@@ -150,7 +150,7 @@ export default function DashboardClient({ events }: DashboardClientProps) {
         relevanceReason: "Set up your profile for personalized scoring",
         isProfileMatch: false,
       }))
-    return scoreEventsForProfile(events, profile, extras?.entryPorts)
+    return scoreEventsForProfile(events, profile, extras?.entryPorts, stockContext(profile, extras))
   }, [events, profile, isLoaded, extras])
 
   const criticalCount = scoredEvents.filter((e) => e.severity === 3).length

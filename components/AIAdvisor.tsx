@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useCompanyProfile } from "@/hooks/useCompanyProfile"
+import { useOnboardingExtras } from "@/hooks/useOnboardingExtras"
+import { stockDatesFor } from "@/lib/inventoryRisk"
 import { useSupplierHealth } from "@/hooks/useSupplierHealth"
 import type { ScoredEvent } from "@/lib/scoreEvents"
 import type { AdvisorResponse, Recommendation } from "@/app/api/advisor/route"
@@ -44,6 +46,8 @@ function Chevron({ open }: { open: boolean }) {
 
 export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
   const { profile, isLoaded } = useCompanyProfile()
+  // Stock dates, so the advisor's days on hand match the Inventory cards (v5.2)
+  const { extras, isLoaded: extrasLoaded } = useOnboardingExtras()
   const { scores: healthScores, isLoaded: healthLoaded } = useSupplierHealth(
     profile?.suppliers ?? []
   )
@@ -78,6 +82,7 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
           profile,
           events,
           healthSummary: healthSummary || "No supplier performance data logged yet.",
+          stockDates: stockDatesFor(extras),
         }),
       })
       const resting = await readAiRest(res)
@@ -109,10 +114,10 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
   }
 
   useEffect(() => {
-    if (!profile || !isLoaded || !healthLoaded || events.length === 0) return
+    if (!profile || !isLoaded || !healthLoaded || !extrasLoaded || events.length === 0) return
     fetchRecommendations()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.updatedAt, events.length, isLoaded, healthLoaded])
+  }, [profile?.updatedAt, events.length, isLoaded, healthLoaded, extrasLoaded])
 
   // No profile state
   if (isLoaded && !profile) {
