@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { callGeminiWithRetry, GroundingSource } from "@/lib/gemini"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
+import { userCacheKey } from "@/lib/aiCacheKeys"
 
 export interface RadarFinding {
   name: string
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(empty)
     }
 
-    const cacheKey = `radar-${profile.updatedAt}-${categories.slice().sort().join("|")}`
+    const cacheKey = userCacheKey(gate.userId, `radar-${profile.updatedAt}-${categories.slice().sort().join("|")}`)
 
     const prompt = `You are a supply chain risk analyst with live Google Search access.
 

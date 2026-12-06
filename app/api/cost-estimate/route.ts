@@ -3,6 +3,7 @@ import { CompanyProfile, Supplier } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { callGeminiWithRetry } from "@/lib/gemini"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
+import { contentHash, userCacheKey } from "@/lib/aiCacheKeys"
 
 export const maxDuration = 30
 
@@ -112,7 +113,9 @@ Respond ONLY with valid JSON. No markdown, no backticks.
 }`
 
     const { result: text } = await callGeminiWithRetry({
-      cacheKey: `cost-${supplier.id}-${(event.url ?? "").slice(0, 30)}`,
+      // Per user (v5.3); the full URL's hash replaces a 30-char prefix that
+      // many articles from one publisher share.
+      cacheKey: userCacheKey(gate.userId, `cost-${supplier.id}-${contentHash(event.url ?? "")}`),
       cacheDurationMs: 60 * 60 * 1000,
       staleCacheDurationMs: 4 * 60 * 60 * 1000,
       maxRetries: 3,

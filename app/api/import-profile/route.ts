@@ -1,5 +1,6 @@
 import { callGeminiWithRetry } from "@/lib/gemini"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
+import { contentHash, userCacheKey } from "@/lib/aiCacheKeys"
 import { NextRequest, NextResponse } from "next/server"
 
 export interface ImportedSupplier {
@@ -248,7 +249,8 @@ Respond ONLY with valid JSON — no markdown, no backticks:
 }`
 
     const { result } = await callGeminiWithRetry({
-      cacheKey: `import-${fileName}-${extractedData.slice(0, 50)}`,
+      // Per user (v5.3); the whole file's hash replaces its first 50 chars.
+      cacheKey: userCacheKey(gate.userId, `import-${fileName}-${contentHash(extractedData)}`),
       cacheDurationMs: 5 * 60 * 1000,
       staleCacheDurationMs: 10 * 60 * 1000,
       thinkingBudget: 0,
