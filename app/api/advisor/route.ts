@@ -3,6 +3,7 @@ import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { callGeminiWithRetry } from "@/lib/gemini"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
+import { userCacheKey } from "@/lib/aiCacheKeys"
 import { buildGraph, findNodesByRegionOrCountry, summarizeDownstreamImpact } from "@/lib/supplyChainGraph"
 import { advisorProductSummary, currentDaysOnHand, stockContext, type StockDates } from "@/lib/inventoryRisk"
 
@@ -66,7 +67,10 @@ export async function POST(req: NextRequest) {
     // v5.2: the current days are part of the key, so a cached answer written
     // with yesterday's (or the raw stored) figures is never served for today's.
     const stockKey = profile.productLines.map(p => currentDaysOnHand(p, stock)).join(".")
-    const cacheKey = `advisor-${profile.updatedAt}-d${stockKey}-${events[0]?.title?.slice(0, 20) ?? "empty"}`
+    const cacheKey = userCacheKey(
+      gate.userId,
+      `advisor-${profile.updatedAt}-d${stockKey}-${events[0]?.title?.slice(0, 20) ?? "empty"}`,
+    )
 
     const relevantEvents = events
       .filter(e => e.isProfileMatch || e.severity === 3)

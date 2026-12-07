@@ -3,6 +3,7 @@ import { ScoredEvent } from "@/lib/scoreEvents"
 import { CompanyProfile } from "@/lib/profile"
 import { callGeminiWithRetry } from "@/lib/gemini"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
+import { userCacheKey } from "@/lib/aiCacheKeys"
 
 export const maxDuration = 30
 
@@ -52,7 +53,7 @@ Respond ONLY with valid JSON matching this exact structure:
 No markdown. No backticks. Raw JSON only.`
 
     const { result: text } = await callGeminiWithRetry({
-      cacheKey: `brief-${event.url}-${profile?.updatedAt ?? "noprofile"}`,
+      cacheKey: userCacheKey(gate.userId, `brief-${event.url}-${profile?.updatedAt ?? "noprofile"}`),
       cacheDurationMs: 20 * 60 * 1000,
       staleCacheDurationMs: 60 * 60 * 1000,
       maxRetries: 2,

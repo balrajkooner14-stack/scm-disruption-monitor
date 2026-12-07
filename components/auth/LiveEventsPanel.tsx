@@ -2,11 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react"
 import type { DisruptionEvent } from "@/lib/types"
-import { pickHeadlineEvents } from "@/lib/onboardingInsights"
+import { relativeTime, selectLoginHeadlines } from "@/lib/loginHeadlines"
+import { BRAND } from "@/lib/brand"
 import OnboardingMap from "@/components/onboarding/OnboardingMap"
 
 // Right-hand panel on /signup and /login: today's real events, shown before
 // we ask for anything (spec 5.3). Hidden below 1024px.
+// v5.3: the tiles show only English, supply-chain headlines (at most 4, chosen
+// in lib/loginHeadlines.ts) with place and time, no source. When none
+// qualify, the tiles and the closing line render nothing.
 
 function formatNow(d: Date): string {
   const weekday = d.toLocaleDateString("en-US", { weekday: "short" })
@@ -18,12 +22,13 @@ function formatNow(d: Date): string {
 export default function LiveEventsPanel({ events }: { events: DisruptionEvent[] }) {
   // Set after mount: the page is prerendered, so a render-time clock would
   // always mismatch on hydration.
-  const [now, setNow] = useState<string | null>(null)
+  const [now, setNow] = useState<{ label: string; ms: number } | null>(null)
   useEffect(() => {
-    setNow(formatNow(new Date()))
+    const d = new Date()
+    setNow({ label: formatNow(d), ms: d.getTime() })
   }, [])
 
-  const tiles = useMemo(() => pickHeadlineEvents(events, 3), [events])
+  const tiles = useMemo(() => selectLoginHeadlines(events, 4), [events])
   const hasEvents = events.length > 0
 
   return (
@@ -33,7 +38,7 @@ export default function LiveEventsPanel({ events }: { events: DisruptionEvent[] 
     >
       <div className="flex items-baseline justify-between">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-ink-muted">
-          Right now{now ? ` · ${now}` : ""}
+          Right now{now ? ` · ${now.label}` : ""}
         </p>
         <p className="flex items-center gap-2 text-[13px] text-on-ink-muted">
           <span className="h-2 w-2 rounded-full bg-[#7FA88A]" aria-hidden="true" />
@@ -51,25 +56,27 @@ export default function LiveEventsPanel({ events }: { events: DisruptionEvent[] 
         <OnboardingMap events={events} mode="heat" />
       </div>
 
-      {hasEvents && (
-        <ul className="grid grid-cols-3 gap-4">
-          {tiles.map(e => (
-            <li
-              key={e.id}
-              className="flex flex-col gap-1.5 rounded-[10px] border border-[#3A4552] px-4 py-3.5"
-            >
-              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-dawn">
-                {e.category}
-              </span>
-              <span className="line-clamp-3 text-sm leading-snug">{e.title}</span>
-            </li>
-          ))}
+      {tiles.length > 0 && (
+        <ul className="grid grid-cols-2 gap-4">
+          {tiles.map(t => {
+            const when = now ? relativeTime(t.date, now.ms) : null
+            const meta = [t.place, when].filter(Boolean).join(" · ")
+            return (
+              <li
+                key={t.id}
+                className="flex flex-col gap-1.5 rounded-[10px] border border-[#3A4552] px-4 py-3.5"
+              >
+                <span className="line-clamp-3 text-sm leading-snug">{t.headline}</span>
+                {meta && <span className="text-xs text-on-ink-muted">{meta}</span>}
+              </li>
+            )
+          })}
         </ul>
       )}
 
-      {hasEvents && (
+      {tiles.length > 0 && (
         <p className="text-[15px] text-on-ink-muted">
-          Which of these touch your suppliers? Add them and find out.
+          Which of these touch your suppliers? {BRAND.name} tells you.
         </p>
       )}
     </section>

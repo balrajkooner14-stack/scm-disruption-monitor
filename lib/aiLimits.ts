@@ -130,3 +130,71 @@ export const SIGNED_OUT_BODY: AiRestBody = {
   code: "ai_signed_out",
   retryAfterSeconds: null,
 }
+
+// ── Reserving a call (v5.3) ──────────────────────────────────────────────────
+// lib/aiGuard.ts reserves through ai_usage_reserve(p_user_id, ...), which only
+// the service role may execute (supabase/migrations/20261206_*.sql). When the
+// admin client can't be made (no SUPABASE_SERVICE_ROLE_KEY) or the function
+// isn't there yet (deployed before the migration), this instance counts in
+// memory instead, so the AI routes keep working either way.
+
+interface ReserveRpcRow {
+  ok?: unknown
+  scope?: unknown
+  retry_after?: unknown
+}
+
+export function parseReserveRpc(data: unknown): ReserveResult | null {
+  const r = data as ReserveRpcRow | null
+  if (!r || typeof r.ok !== "boolean") return null
+  if (r.ok) return { ok: true }
+  if (r.scope === "hour" || r.scope === "day" || r.scope === "global") {
+    const retry = typeof r.retry_after === "number" ? r.retry_after : 60
+    return { ok: false, scope: r.scope, retryAfterSeconds: Math.max(1, Math.ceil(retry)) }
+  }
+  return null
+}
+
+export interface ReserveRpcArgs {
+  p_user_id: string
+  p_route: string
+  p_per_hour: number
+  p_per_day: number
+  p_global_per_day: number
+}
+
+export type ReserveRpc = (
+  fn: "ai_usage_reserve",
+  args: ReserveRpcArgs,
+) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+
+export async function reserveWithFallback(opts: {
+  rpc: ReserveRpc | null
+  userId: string
+  route: string
+  limits: AiLimits
+  memory: { reserve(userId: string, limits: AiLimits): ReserveResult }
+  onFallback(reason: string): void
+}): Promise<{ result: ReserveResult; store: "supabase" | "memory" }> {
+  const { rpc, userId, route, limits, memory, onFallback } = opts
+  let reason = "SUPABASE_SERVICE_ROLE_KEY not set"
+  if (rpc) {
+    try {
+      const { data, error } = await rpc("ai_usage_reserve", {
+        p_user_id: userId,
+        p_route: route,
+        p_per_hour: limits.perUserPerHour,
+        p_per_day: limits.perUserPerDay,
+        p_global_per_day: limits.globalPerDay,
+      })
+      if (error) throw new Error(error.message)
+      const result = parseReserveRpc(data)
+      if (result) return { result, store: "supabase" }
+      reason = "unexpected ai_usage_reserve result"
+    } catch (err) {
+      reason = (err as Error).message
+    }
+  }
+  onFallback(reason)
+  return { result: memory.reserve(userId, limits), store: "memory" }
+}

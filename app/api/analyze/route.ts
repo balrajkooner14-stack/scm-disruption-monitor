@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { callGeminiWithRetry } from "@/lib/gemini"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
+import { userCacheKey } from "@/lib/aiCacheKeys"
 
 export const maxDuration = 30
 
@@ -32,9 +33,12 @@ export async function POST(request: Request) {
       )
     }
 
-    const cacheKey = profile
-      ? `analyze-${profile.companyName}-${profile.updatedAt}`
-      : "analyze-generic"
+    // Per user (v5.3), including the no-profile summary: it is built from the
+    // headlines this user's browser sent, so a shared entry could be poisoned.
+    const cacheKey = userCacheKey(
+      gate.userId,
+      profile ? `analyze-${profile.companyName}-${profile.updatedAt}` : "analyze-generic",
+    )
 
     let prompt: string
 

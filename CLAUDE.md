@@ -12,8 +12,9 @@ systematic trading and financial markets background.
 ## Live project
 - GitHub: https://github.com/balrajkooner14-stack/scm-disruption-monitor
 - Live URL: https://scm-disruption-monitor.vercel.app
-- Status: v5.2 (invite-only access + AI limits) on branch feat/invite-only-access, PR open, NOT merged (Dec 5,
-  2026). Production is still v5.1. Before merging, do the owner steps under "Invite-only access (v5.2)".
+- Status: v5.2 (invite-only access + AI limits) merged and live — PR #2 merged to main (00a9ba2), deployed
+  to production via GitHub (Dec 6, 2026).
+- v5.3 (AI usage hardening) on branch fix/ai-usage-hardening, PR open, NOT merged. See "AI usage hardening (v5.3)".
 - v5.1 live (onboarding + sign-in), deployed Oct 18, 2026 — PR #1 fast-forwarded to main
   (5bfac84), Vercel production deploy Ready. See "Onboarding and auth (v5.1)".
   OPEN: production email-code sign-up not yet confirmed — owner reported a successful test on Oct 18, but
@@ -134,7 +135,8 @@ systematic trading and financial markets background.
   GuestCarryOverPrompt.tsx        → One-time "Bring over the setup you started for X?" on /onboarding and / (v5.1)
   auth/AuthScreen.tsx             → Two-column sign-in layout shared by /signup and /login (v5.1)
   auth/AuthPanel.tsx              → Provider buttons, 6-digit email code, login-only password fallback (v5.1)
-  auth/LiveEventsPanel.tsx        → Dark live-events panel: count, heat map, 3 distinct-category tiles (v5.1)
+  auth/LiveEventsPanel.tsx        → Dark live-events panel: count, heat map, up to 4 English supply-chain tiles
+                                    (headline, place · time, no source; lib/loginHeadlines.ts) (v5.1, v5.3)
   onboarding/OnboardingFlow.tsx   → Owns the draft (400ms autosave, resume), step routing, save-and-finish-later,
                                     "already set up" notice decided once at load (v5.1)
   onboarding/OnboardingHeader.tsx → Logo · HorizonProgress · time left · Save and finish later (v5.1)
@@ -345,6 +347,9 @@ systematic trading and financial markets background.
   leadTimeHistory.ts              → Pure types + calculateLeadTimeDrift().
                                     Storage I/O lives in /hooks/useLeadTimeHistory.ts. Max 12 entries/supplier. 20% drift = significant
   supabase.ts                     → createClient() — browser Supabase client (createBrowserClient, safe fallback during build)
+  supabase-admin.ts               → createAdminClient(): server-only service-role client for ai_usage_reserve (v5.3)
+  aiCacheKeys.ts                  → userCacheKey(userId, key), contentHash(text) for Gemini cache keys (v5.3)
+  loginHeadlines.ts               → selectLoginHeadlines(), cleanHeadline(), relativeTime() for the login panel (v5.3)
   supabase-server.ts              → createServerSupabaseClient() — server component client (createServerClient + CookieOptions)
   parseImportFile.ts              → Client-side file parser: parseFile() for CSV (papaparse) and Excel (xlsx),
                                     prepareForAI() trims to 20 rows for token efficiency. 50-row cap.
@@ -398,6 +403,8 @@ systematic trading and financial markets background.
 
 /supabase/migrations
   20261008_profiles_onboarding.sql → profiles.onboarding column (applied to live Oct 8, 2026) (v5.1)
+  20261205_ai_usage.sql           → ai_usage table + 4-arg ai_usage_reserve (applied Dec 6, 2026) (v5.2)
+  20261206_ai_usage_service_role.sql → 5-arg service-role-only ai_usage_reserve (v5.3; NOT applied until the owner approves)
 
 /scripts (test suite, `npm run verify`)
   tsconfig.verify.json            → compiles the pure lib/ modules to .verify/ with the "@/" alias (v5.1)
@@ -514,6 +521,35 @@ kept in the code behind flags so it can return.
   client, else https://$VERCEL_PROJECT_PRODUCTION_URL on the server, else "". No code hard-codes a hostname (the
   only one was the trade-news User-Agent). New env vars (Vercel, Production + Preview): NEXT_PUBLIC_SITE_URL,
   NEXT_PUBLIC_WEBSITE_URL.
+
+## AI usage hardening (v5.3)
+Branch fix/ai-usage-hardening (Dec 6, 2026). Owner-authorized edits: lib/aiGuard.ts, lib/aiLimits.ts, the AI routes
+in app/api/** (cache keys only), components/auth/LiveEventsPanel.tsx. lib/gemini.ts untouched.
+Plan: docs/superpowers/plans/2026-12-06-ai-usage-hardening.md.
+- ai_usage_reserve is service-role only: supabase/migrations/20261206_ai_usage_service_role.sql drops the 4-arg
+  version and creates ai_usage_reserve(p_user_id uuid, p_route, p_per_hour, p_per_day, p_global_per_day), SECURITY
+  DEFINER, search_path '', same advisory lock and ceilings (120/h, 500/day, 10,000 global); execute revoked from
+  public/anon/authenticated, granted to service_role.
+- lib/supabase-admin.ts: createAdminClient() — import "server-only", NEXT_PUBLIC_SUPABASE_URL +
+  SUPABASE_SERVICE_ROLE_KEY, no session; null when the key is missing. Only lib/aiGuard.ts may import it
+  (scripts/verify-server-only.js). requireAiUser still gets the user from the session client (401 unchanged), then
+  reserveWithFallback() (lib/aiLimits.ts) calls the RPC through the admin client with p_user_id. No key, an RPC
+  error, or the function not existing yet → in-memory count + the same "[AI] usage store=memory" log line. So the
+  code works before and after the migration, and before the env var is set.
+- OWNER STEP: Vercel env SUPABASE_SERVICE_ROLE_KEY (Production + Preview, mark Sensitive). Never NEXT_PUBLIC_.
+  Without it every instance counts in memory (logged once per instance).
+- Per-user AI caches: every Gemini cacheKey in app/api is userCacheKey(gate.userId, ...) (lib/aiCacheKeys.ts), which
+  also scopes lib/gemini.ts's in-flight dedup. cost-estimate keys on contentHash(full URL) (the 30-char prefix
+  collided across one publisher's articles), import-profile on contentHash(whole file). analyze's no-profile
+  "generic" summary is per user too (built from client-sent headlines). Shared on purpose (public data):
+  market-data, tariff-lookup, sanctions-check, the GDELT/trade-news last-good caches, textMatch/countries.
+  scripts/verify-ai-cache-scope.js proves two users don't share and statically checks every route.
+- Login "Right now" panel: lib/loginHeadlines.ts selectLoginHeadlines(events, 4): English only (script check: no
+  non-Latin letters, at most 2 accented), supply-chain terms (strike only with labour context), hazards from
+  weather.gov/gdacs.org, within 7 days of the newest item, one of each headline first. Headline cleaned of " | Site"
+  and " - Source" suffixes and GDELT spacing; NOAA → "Tornado Warning" + "City, ST". Tiles: headline, place · time
+  (time after mount). None qualify → no tiles and no closing line. Copy: "Which of these touch your suppliers?
+  Foreglow tells you." Known borderline: sanctions headlines about politics pass as "trade".
 
 ## Onboarding and auth (v5.1)
 Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in onboarding-reference/).
@@ -1968,7 +2004,7 @@ v5.1 — Onboarding + sign-in (Oct 8-18, 2026). Branch feat/onboarding-and-sign-
           by eye (the window would not resize; measured 791px instead), a full keyboard-only pass, narrow widths.
 
 v5.2 — Invite-only access + AI cost limits (Dec 5, 2026). Branch feat/invite-only-access, one commit per item,
-        PR opened, not merged. See "Invite-only access (v5.2)" for the design.
+        merged as PR #2 (00a9ba2) and deployed via GitHub on Dec 6, 2026. See "Invite-only access (v5.2)" for the design.
         Items: (1) PUBLIC_SIGNUP / GUEST_MODE flags, AUTH.emailCode off; (2) middleware access rules; (3) password-
           first /login with Request a demo; (4) /auth/confirm + /auth/set-password; (5) guest mode off, sample
           company kept for signed-in users (navbar button + "already set up" notice); (6) AI routes 401 without a
@@ -2002,16 +2038,25 @@ v5.2 — Invite-only access + AI cost limits (Dec 5, 2026). Branch feat/invite-o
           same fix as sign-in, build-checked only), password reset through /auth/confirm, ScenarioPlanner/CostImpactPanel/ImportProfileFlow notes in the browser (their
           routes were checked by fetch), narrow widths.
 
+v5.3 — AI usage hardening (Dec 6, 2026). Branch fix/ai-usage-hardening, PR open, not merged. See "AI usage
+        hardening (v5.3)". Commits: service-role reservation, per-user caches, login panel, docs.
+        Verified: npm run verify (new verify-server-only, verify-ai-cache-scope, verify-login-headlines; new
+          reserveWithFallback section in verify-ai-limits), lint (3 pre-existing warnings), build. Browser (Chrome,
+          next start): /login shows 4 tiles (Tornado/Blizzard/Flash Flood warnings with City, ST and a sanctions
+          headline), place · time, new closing line, no console errors.
+        NOT verified locally: the admin RPC path (no SUPABASE_SERVICE_ROLE_KEY in .env.local) — needs the Vercel env
+          var and the migration, then a Preview test (log line store=supabase).
+
 ## Known issues / next session notes
-- v5.2: before merging feat/invite-only-access, do the OWNER STEPS in "Invite-only access (v5.2)" (migration,
+- v5.2 (merged): the OWNER STEPS still open — do the OWNER STEPS in "Invite-only access (v5.2)" (migration,
   disable public sign-ups in Supabase, email templates + Site URL, env vars). The invite → set-password flow has
   NOT been run end to end (needs the template + a real invite).
-- v5.2 found, not fixed (pre-existing): Gemini cache keys in lib/gemini.ts callers are not per user. Advisor/
+- v5.3 RESOLVED (branch): Gemini cache keys are per user (userCacheKey). Old note: Gemini cache keys in lib/gemini.ts callers were not per user. Advisor/
   analyze/radar key on profile.updatedAt (practically unique), but cost-estimate keys on supplier.id + event url
   and import-profile on fileName + first 50 chars, so two accounts with colliding supplier ids or identical files
   could be served each other's cached result. Now that every caller is a known user, adding the user id to those
   keys is a small follow-up (protected file; needs authorization).
-- v5.2: the ai_usage_reserve() SQL function is callable by any signed-in user directly (only an anon key exists),
+- v5.3 RESOLVED once 20261206 is applied + SUPABASE_SERVICE_ROLE_KEY set: service-role only. Old note: the ai_usage_reserve() SQL function is callable by any signed-in user directly (only an anon key exists),
   so a user could pass their own limits; the hard ceilings in the function cap the damage (500/day per user).
   Adding SUPABASE_SERVICE_ROLE_KEY and revoking authenticated execute would close it.
 - NEXT SESSION FIRST: owner re-tests email-code sign-up on production with a never-used email (ideally through
