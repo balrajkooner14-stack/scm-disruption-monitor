@@ -14,7 +14,8 @@ systematic trading and financial markets background.
 - Live URL: https://scm-disruption-monitor.vercel.app
 - Status: v5.2 (invite-only access + AI limits) merged and live — PR #2 merged to main (00a9ba2), deployed
   to production via GitHub (Dec 6, 2026).
-- v5.3 (AI usage hardening) on branch fix/ai-usage-hardening, PR open, NOT merged. See "AI usage hardening (v5.3)".
+- v5.3 (AI usage hardening) merged and live — PR #3 merged to main (ac477a7), production deploy READY (Dec 6, 2026).
+  See "AI usage hardening (v5.3)".
 - v5.1 live (onboarding + sign-in), deployed Oct 18, 2026 — PR #1 fast-forwarded to main
   (5bfac84), Vercel production deploy Ready. See "Onboarding and auth (v5.1)".
   OPEN: production email-code sign-up not yet confirmed — owner reported a successful test on Oct 18, but
@@ -404,7 +405,7 @@ systematic trading and financial markets background.
 /supabase/migrations
   20261008_profiles_onboarding.sql → profiles.onboarding column (applied to live Oct 8, 2026) (v5.1)
   20261205_ai_usage.sql           → ai_usage table + 4-arg ai_usage_reserve (applied Dec 6, 2026) (v5.2)
-  20261206_ai_usage_service_role.sql → 5-arg service-role-only ai_usage_reserve (v5.3; NOT applied until the owner approves)
+  20261206_ai_usage_service_role.sql → 5-arg service-role-only ai_usage_reserve (v5.3; applied Dec 7, 2026 00:51 UTC as 20261207005121)
 
 /scripts (test suite, `npm run verify`)
   tsconfig.verify.json            → compiles the pure lib/ modules to .verify/ with the "@/" alias (v5.1)
@@ -523,7 +524,7 @@ kept in the code behind flags so it can return.
   NEXT_PUBLIC_WEBSITE_URL.
 
 ## AI usage hardening (v5.3)
-Branch fix/ai-usage-hardening (Dec 6, 2026). Owner-authorized edits: lib/aiGuard.ts, lib/aiLimits.ts, the AI routes
+Merged as PR #3 (ac477a7) and live in production (Dec 6, 2026). Owner-authorized edits: lib/aiGuard.ts, lib/aiLimits.ts, the AI routes
 in app/api/** (cache keys only), components/auth/LiveEventsPanel.tsx. lib/gemini.ts untouched.
 Plan: docs/superpowers/plans/2026-12-06-ai-usage-hardening.md.
 - ai_usage_reserve is service-role only: supabase/migrations/20261206_ai_usage_service_role.sql drops the 4-arg
@@ -536,7 +537,11 @@ Plan: docs/superpowers/plans/2026-12-06-ai-usage-hardening.md.
   reserveWithFallback() (lib/aiLimits.ts) calls the RPC through the admin client with p_user_id. No key, an RPC
   error, or the function not existing yet → in-memory count + the same "[AI] usage store=memory" log line. So the
   code works before and after the migration, and before the env var is set.
-- OWNER STEP: Vercel env SUPABASE_SERVICE_ROLE_KEY (Production + Preview, mark Sensitive). Never NEXT_PUBLIC_.
+- Applied to live Supabase (owner-approved): only postgres + service_role can execute; authenticated/anon get
+  42501; the "authenticated can execute SECURITY DEFINER function" advisor warning is gone. Only the pre-existing
+  "leaked password protection disabled" Auth warning remains.
+- SUPABASE_SERVICE_ROLE_KEY is set in Vercel (Production + Preview, since v5.2; intentionally not in .env.local).
+  Never NEXT_PUBLIC_.
   Without it every instance counts in memory (logged once per instance).
 - Per-user AI caches: every Gemini cacheKey in app/api is userCacheKey(gate.userId, ...) (lib/aiCacheKeys.ts), which
   also scopes lib/gemini.ts's in-flight dedup. cost-estimate keys on contentHash(full URL) (the 30-char prefix
@@ -2038,25 +2043,28 @@ v5.2 — Invite-only access + AI cost limits (Dec 5, 2026). Branch feat/invite-o
           same fix as sign-in, build-checked only), password reset through /auth/confirm, ScenarioPlanner/CostImpactPanel/ImportProfileFlow notes in the browser (their
           routes were checked by fetch), narrow widths.
 
-v5.3 — AI usage hardening (Dec 6, 2026). Branch fix/ai-usage-hardening, PR open, not merged. See "AI usage
-        hardening (v5.3)". Commits: service-role reservation, per-user caches, login panel, docs.
+v5.3 — AI usage hardening (Dec 6, 2026). PR #3 merged to main (ac477a7); production deploy dpl_5L6z5AMttZ1YCS3GU6JkKAT81skv
+        READY. See "AI usage hardening (v5.3)". Commits: service-role reservation, per-user caches, login panel, docs.
         Verified: npm run verify (new verify-server-only, verify-ai-cache-scope, verify-login-headlines; new
           reserveWithFallback section in verify-ai-limits), lint (3 pre-existing warnings), build. Browser (Chrome,
           next start): /login shows 4 tiles (Tornado/Blizzard/Flash Flood warnings with City, ST and a sanctions
           headline), place · time, new closing line, no console errors.
-        NOT verified locally: the admin RPC path (no SUPABASE_SERVICE_ROLE_KEY in .env.local) — needs the Vercel env
-          var and the migration, then a Preview test (log line store=supabase).
+        Migration 20261206 applied after owner approval and checked: 5-arg signature, search_path "", execute
+          service_role only (rolled-back live calls: service_role ok, authenticated/anon 42501), advisor warning gone.
+        Preview (owner-tested): brief, advisor and radar log store=supabase, ai_usage recorded the calls, login panel
+          correct. Production: /login shows the new copy, signed-out /api/advisor 401 with the unauthorized log line.
+          A signed-in production call logging store=supabase is being confirmed by the owner separately.
 
 ## Known issues / next session notes
 - v5.2 (merged): the OWNER STEPS still open — do the OWNER STEPS in "Invite-only access (v5.2)" (migration,
   disable public sign-ups in Supabase, email templates + Site URL, env vars). The invite → set-password flow has
   NOT been run end to end (needs the template + a real invite).
-- v5.3 RESOLVED (branch): Gemini cache keys are per user (userCacheKey). Old note: Gemini cache keys in lib/gemini.ts callers were not per user. Advisor/
+- v5.3 RESOLVED (live): Gemini cache keys are per user (userCacheKey). Old note: Gemini cache keys in lib/gemini.ts callers were not per user. Advisor/
   analyze/radar key on profile.updatedAt (practically unique), but cost-estimate keys on supplier.id + event url
   and import-profile on fileName + first 50 chars, so two accounts with colliding supplier ids or identical files
   could be served each other's cached result. Now that every caller is a known user, adding the user id to those
   keys is a small follow-up (protected file; needs authorization).
-- v5.3 RESOLVED once 20261206 is applied + SUPABASE_SERVICE_ROLE_KEY set: service-role only. Old note: the ai_usage_reserve() SQL function is callable by any signed-in user directly (only an anon key exists),
+- v5.3 RESOLVED (live, migration applied Dec 7 UTC): service-role only. Old note: the ai_usage_reserve() SQL function is callable by any signed-in user directly (only an anon key exists),
   so a user could pass their own limits; the hard ceilings in the function cap the damage (500/day per user).
   Adding SUPABASE_SERVICE_ROLE_KEY and revoking authenticated execute would close it.
 - NEXT SESSION FIRST: owner re-tests email-code sign-up on production with a never-used email (ideally through
