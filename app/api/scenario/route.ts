@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
-import { AI_UNAVAILABLE_MESSAGE, GEMINI_MODEL, geminiClient, geminiKeyMissing, geminiThinkingConfig, isRateLimitError, logGeminiError } from "@/lib/gemini"
+import { AI_UNAVAILABLE_MESSAGE, ANALYSIS_TEMPERATURE, GEMINI_MODEL_SMART, geminiClient, geminiKeyMissing, geminiThinkingConfig, isRateLimitError, logGeminiError } from "@/lib/gemini"
 import { requireAiUser, reserveStreamingCall } from "@/lib/aiGuard"
 import { buildGraph, findNodesByRegionOrCountry, summarizeDownstreamImpact } from "@/lib/supplyChainGraph"
 import { currentDaysOnHand, stockContext, type StockDates } from "@/lib/inventoryRisk"
@@ -146,7 +146,8 @@ Use bullet points only in sections 3 and 4.
 Be specific to their company data — never give generic supply chain advice.
 Total response: 400-600 words.`
 
-    const limited = await reserveStreamingCall(gate.usage)
+    const model = GEMINI_MODEL_SMART
+    const limited = await reserveStreamingCall(gate.usage, model)
     if (limited) return limited
 
     // Retry loop with exponential backoff for rate limit errors
@@ -157,10 +158,11 @@ Total response: 400-600 words.`
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         stream = await geminiClient.models.generateContentStream({
-          model: GEMINI_MODEL,
+          model,
           contents: prompt,
           config: {
-            thinkingConfig: geminiThinkingConfig(),
+            thinkingConfig: geminiThinkingConfig(model),
+            temperature: ANALYSIS_TEMPERATURE,
           },
         })
         break
@@ -177,7 +179,7 @@ Total response: 400-600 words.`
     }
 
     if (!stream) {
-      logGeminiError("scenario stream", lastError)
+      logGeminiError("scenario stream", model, lastError)
       const encoder = new TextEncoder()
       const fallback = isRateLimitError(lastError)
         ? "High demand right now — please wait 15 seconds and try again."

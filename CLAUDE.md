@@ -30,8 +30,9 @@ systematic trading and financial markets background.
 - Fonts: Newsreader (serif headings/numbers) + Public Sans (UI) via next/font/google
 - Map: react-simple-maps (world heatmap)
 - News API: GDELT DOC 2.0 — https://api.gdeltproject.org/api/v2/doc/doc (FREE, no key)
-- AI summary: Google Gemini API — model: GEMINI_MODEL env var, default gemini-3.5-flash-lite (lib/gemini.ts, the
-  only place a model is chosen) — key env var: GEMINI_API_KEY
+- AI summary: Google Gemini API — two model tiers (v5.6, lib/gemini.ts, the only place a model is chosen):
+  GEMINI_MODEL_FAST (default gemini-3.5-flash-lite) and GEMINI_MODEL_SMART (default gemini-3.8-flash); see
+  "Model per route (v5.6)" — key env var: GEMINI_API_KEY
 - AI SDK: @google/genai (NOT the deprecated @google/generative-ai)
 - Commodity data: Yahoo Finance futures API (FREE, no key) — CL=F, NG=F, HG=F, ZW=F
 - PDF export: jsPDF v4 (client-side, browser-only)
@@ -41,7 +42,8 @@ systematic trading and financial markets background.
 ## Environment variables
 - GEMINI_API_KEY — Google Gemini AI. Replaced Dec 12, 2026 with a key on a new Google project, which cannot use
   gemini-2.5-flash (404 "no longer available to new users")
-- GEMINI_MODEL — optional, default gemini-3.5-flash-lite (v5.4)
+- GEMINI_MODEL_FAST — optional, default gemini-3.5-flash-lite (v5.6). GEMINI_MODEL (v5.4) still works as its fallback
+- GEMINI_MODEL_SMART — optional, default gemini-3.8-flash (v5.6)
 - NEXT_PUBLIC_SUPABASE_URL — https://zekhnneilcploogfudsp.supabase.co
 - NEXT_PUBLIC_SUPABASE_ANON_KEY — anon public key (safe for client-side)
 
@@ -577,6 +579,7 @@ Merged as PR #4 (Dec 12, 2026). Owner-authorized edits: lib/gemini.ts and app/ap
   "use only facts in the notes", cache key userCacheKey(user, radar-structured-<hash of notes>). Step 1 with zero
   grounding sources → no findings (never unsourced ones). Both steps count against the AI limits.
 - callGeminiWithRetry: options model and thinkingBudget removed; responseSchema added (never combine with search).
+  (v5.6 superseded the single GEMINI_MODEL with FAST/SMART tiers; see "Model per route (v5.6)".)
 - Tests: scripts/verify-ai-parse.js runs real 3.5 Flash-Lite responses (scripts/fixtures/ai-responses/
   gemini-3.5-flash-lite/, captured Dec 12, 2026 with each route's own format instructions and a sample company)
   through the routes' parsers, plus edge cases and the model/thinking settings. If GEMINI_MODEL changes, capture
@@ -601,6 +604,33 @@ Also: two lines in components/DashboardClient.tsx (stop rendering the deleted ca
 - Tests: scripts/verify-structural-risk.js (offline) + scripts/fixtures/profiles/northgate.json (the Northgate test
   account's profile). Real runs Dec 12, 2026 on Northgate: Nittobo hidden 4/4, no supplier/category pair outside the
   profile shown; positive control (Taiwan semis / Japan glass cloth / Korea DRAM profile): all 3 curated kept 2/2.
+
+## Model per route (v5.6)
+Branch fix/model-per-route. Owner-authorized edits: lib/gemini.ts, app/api/**. Also lib/aiGuard.ts (the [AI] log
+line lives there: optional model argument on usage.log and reserveStreamingCall).
+| Route | Tier | Default model |
+| --- | --- | --- |
+| advisor | SMART | gemini-3.8-flash |
+| chat (stream) | SMART | gemini-3.8-flash |
+| scenario (stream) | SMART | gemini-3.8-flash |
+| structural-risk-radar step 2 (structuring/relevance) | SMART | gemini-3.8-flash |
+| analyze (today's brief) | FAST | gemini-3.5-flash-lite |
+| event-brief (Why this matters) | FAST | gemini-3.5-flash-lite |
+| cost-estimate | FAST | gemini-3.5-flash-lite |
+| import-profile | FAST | gemini-3.5-flash-lite |
+| structural-risk-radar step 1 (grounded search) | FAST | gemini-3.5-flash-lite |
+- callGeminiWithRetry takes a required tier: "fast" | "smart"; streaming routes use GEMINI_MODEL_SMART directly.
+- Thinking (geminiThinkingConfig(model), real requests Dec 12, 2026): 2.x → thinkingBudget 0; "-lite" models and
+  Gemini 3.0-3.5 Flash → MINIMAL; anything else → LOW. gemini-3.7-flash and gemini-3.8-flash answer MINIMAL with 400
+  "Thinking level MINIMAL is not supported for this model" on every call type; LOW/MEDIUM/HIGH are 200.
+- Temperature: ANALYSIS_TEMPERATURE = 0.2 on every analysis call (all callGeminiWithRetry calls + scenario). Chat
+  sets none (model default), as before.
+- Logs: "[AI] route=<r> user=<id> outcome=<o> model=<model> [store=…]" — the model is on every outcome line.
+  logGeminiError lines carry the model of the failing call.
+- Fixtures: scripts/capture-ai-fixtures.mjs <model…> (not part of verify; needs .env.local) writes
+  scripts/fixtures/ai-responses/<model>/ using each route's output format + the Northgate profile, and the real radar
+  search + structuring steps (structural-risk.json). verify-ai-parse.js and verify-structural-risk.js run both models'
+  fixtures. Re-capture when a default model changes.
 
 ## Onboarding and auth (v5.1)
 Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in onboarding-reference/).

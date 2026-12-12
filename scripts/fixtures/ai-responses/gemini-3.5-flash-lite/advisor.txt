@@ -2,25 +2,37 @@
   {
     "id": "rec_1",
     "priority": "CRITICAL",
-    "title": "Mitigate Kaohsiung port strike semiconductor disruption",
-    "problem": "The Kaohsiung port strike halts container handling in Asia Pacific, threatening Hsinchu Precision which supplies 45% of your semiconductors with a 42-day lead time. Your smart thermostat has only 12 days of stock remaining.",
-    "action": "Immediately contact Hsinchu Precision to assess shipment status and divert critical semiconductor inventory via air freight if stuck in port. Simultaneously, activate secondary semiconductor suppliers or spot markets to cover the impending supply gap for the smart thermostat.",
-    "impact": "Acting immediately prevents a complete stockout of smart thermostats within 12 days. Failing to act will halt thermostat production lines and result in severe revenue loss.",
+    "title": "Mitigate Kaohsiung semiconductor port disruption",
+    "problem": "Kaohsiung Precision Semiconductor supplies 30% of critical microcontrollers with a 42-day lead time, and a critical typhoon has closed Kaohsiung port terminals for 48 hours, threatening inbound shipments for the Smart Thermostat T2 (currently at 21 days on hand, below the 30-day reorder point).",
+    "action": "Contact Kaohsiung Precision Semiconductor immediately to assess physical damage and confirm whether outbound air freight options can bypass port terminal delays. Concurrently, alert production planning to prioritize microcontroller inventory for the Smart Thermostat T2.",
+    "impact": "Acting quickly secures available stock and explores expedited shipping to prevent stockouts of the Smart Thermostat T2; failing to act risks immediate production line halts within three weeks.",
     "timeframe": "Act within 24 hours",
-    "affectedSuppliers": ["Hsinchu Precision"],
+    "affectedSuppliers": ["Kaohsiung Precision Semiconductor"],
     "confidenceLevel": "High",
-    "relatedEventTitles": ["Port | Asia Pacific | Kaohsiung port strike halts container handling"]
+    "relatedEventTitles": ["Typhoon forces closure of Kaohsiung port terminals for 48 hours"]
   },
   {
     "id": "rec_2",
     "priority": "HIGH",
-    "title": "Address new North American circuit board tariffs",
-    "problem": "A new tariff on imported circuit boards in North America impacts Shenzhen Boardworks, which provides 35% of your PCB assemblies for the wireless hub currently sitting at 20 days of stock.",
-    "action": "Collaborate with Shenzhen Boardworks to evaluate cost-sharing options and verify if current shipments can be expedited into the US before the tariff takes full effect. Begin reviewing alternative PCB assemblers outside the tariff zone or in Mexico to optimize future costs.",
-    "impact": "Proactive tariff management protects profit margins on the wireless hub. Inaction will drive up import costs and pressure pricing on your highest stock-buffer product.",
-    "timeframe": "Act within 72 hours",
-    "affectedSuppliers": ["Shenzhen Boardworks"],
+    "title": "Address urgent Backup Battery Pack inventory deficit",
+    "problem": "The Backup Battery Pack has only 16 days of inventory on hand, well below its 25-day reorder point, making it extremely vulnerable to component supply delays from Hanul Power Cells (20% share, 35-day lead time).",
+    "action": "Engage Hanul Power Cells in South Korea to expedite pending lithium battery cell orders and evaluate splitting shipments via air freight to bridge the 9-day inventory deficit before stockouts occur.",
+    "impact": "Expediting shipments prevents imminent stockouts of the Backup Battery Pack, whereas inaction guarantees supply exhaustion before replenishment arrives.",
+    "timeframe": "Act within 48 hours",
+    "affectedSuppliers": ["Hanul Power Cells"],
     "confidenceLevel": "High",
-    "relatedEventTitles": ["Tariff | North America | New tariff on imported circuit boards announced"]
+    "relatedEventTitles": ["Typhoon forces closure of Kaohsiung port terminals for 48 hours"]
+  },
+  {
+    "id": "rec_3",
+    "priority": "MEDIUM",
+    "title": "Reallocate safety stock for Smart Thermostat T2",
+    "problem": "Smart Thermostat T2 inventory stands at 21 days on hand, breaching the 30-day reorder point, while primary microcontroller shipments face typhoon-related port closures in Taiwan.",
+    "action": "Review finished goods distribution centers to temporarily reallocate regional stock of Smart Thermostat T2 units to high-demand areas, while placing an emergency safety buffer order with secondary assembly partners if feasible.",
+    "impact": "Proactive reallocation preserves customer fill rates during the Taiwan port shutdown, mitigating revenue loss from delayed component deliveries.",
+    "timeframe": "Act within 72 hours",
+    "affectedSuppliers": ["Kaohsiung Precision Semiconductor", "Shenzhen Brightway Assembly"],
+    "confidenceLevel": "Medium",
+    "relatedEventTitles": ["Typhoon forces closure of Kaohsiung port terminals for 48 hours"]
   }
 ]

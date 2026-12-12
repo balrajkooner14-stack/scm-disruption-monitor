@@ -180,6 +180,7 @@ Each recommendation must follow this exact structure:
 ]`
 
     const { result: text, isStale } = await callGeminiWithRetry({
+      tier: "smart",
       cacheKey,
       cacheDurationMs: 30 * 60 * 1000,
       staleCacheDurationMs: 90 * 60 * 1000,

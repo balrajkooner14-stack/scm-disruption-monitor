@@ -250,6 +250,7 @@ Respond ONLY with valid JSON — no markdown, no backticks:
 }`
 
     const { result } = await callGeminiWithRetry({
+      tier: "fast",
       // Per user (v5.3); the whole file's hash replaces its first 50 chars.
       cacheKey: userCacheKey(gate.userId, `import-${fileName}-${contentHash(extractedData)}`),
       cacheDurationMs: 5 * 60 * 1000,

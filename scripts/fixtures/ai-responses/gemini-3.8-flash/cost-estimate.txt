@@ -1,0 +1,11 @@
+{
+  "revenueAtRiskLow": 40000,
+  "revenueAtRiskHigh": 120000,
+  "mitigationCost": 15000,
+  "netRiskReduction": 65000,
+  "mitigationAction": "Shift pending finished goods batches to air freight via Taoyuan International Airport and tap localized safety stock",
+  "estimatedDurationDays": 6,
+  "confidenceLevel": "High",
+  "assumptions": "Assumes port berth congestion clears within 4-6 days post-reopening, factory production remains undamaged, and current buffer inventory covers 3-5 days of operations.",
+  "urgencyDays": 2
+}

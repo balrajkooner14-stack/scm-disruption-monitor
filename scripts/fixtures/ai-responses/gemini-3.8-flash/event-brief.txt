@@ -1,0 +1,5 @@
+{
+  "brief": "The 48-hour terminal shutdown at Kaohsiung port will delay outbound shipments of microcontrollers from Kaohsiung Precision Semiconductor, compounding their already lengthy 42-day lead time. This creates immediate downstream production vulnerabilities for key electronics lines, particularly as critical inventory levels for products like the Smart Thermostat T2 are already below reorder thresholds. Additional congestion and vessel rescheduling in the region could extend shipment delays well beyond the initial two-day closure window.",
+  "impact": "High",
+  "recommendation": "Expedite pending microcontroller orders via air freight and reallocate existing semiconductor inventory to prioritize assembly of the depleted Smart Thermostat T2 line."
+}

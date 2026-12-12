@@ -111,6 +111,7 @@ Respond ONLY with valid JSON. No markdown, no backticks.
 }`
 
     const { result: text } = await callGeminiWithRetry({
+      tier: "fast",
       // Per user (v5.3); the full URL's hash replaces a 30-char prefix that
       // many articles from one publisher share.
       cacheKey: userCacheKey(gate.userId, `cost-${supplier.id}-${contentHash(event.url ?? "")}`),

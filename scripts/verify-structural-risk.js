@@ -124,8 +124,20 @@ check("without notes, asks for no findings", SR.buildStructuringPrompt(northgate
 check("schema caps findings at 4", SR.STRUCTURAL_RISK_SCHEMA.properties.findings.maxItems, "4");
 check("schema severity enum", SR.STRUCTURAL_RISK_SCHEMA.properties.findings.items.properties.severity.enum, ["Critical", "Elevated", "Watch"]);
 
-console.log("-- route: same two calls, no extra model calls --");
 const route = fs.readFileSync(path.join(__dirname, "../app/api/structural-risk-radar/route.ts"), "utf8");
+console.log("-- real structuring output, both models (Northgate) --");
+const pairs = new Set(S.map(s => `${s.name}|${s.category}`));
+for (const model of ["gemini-3.5-flash-lite", "gemini-3.8-flash"]) {
+  const raw = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/ai-responses", model, "structural-risk.json"), "utf8"));
+  const built = SR.buildStructuralRiskItems(raw, candidates, S, true);
+  check(`${model}: Nittobo hidden`, built.items.some(i => i.key === "nitto-boseki-glass-fiber"), false);
+  check(`${model}: at least one AI finding survives the check`, built.counts.aiKept > 0, true);
+  check(`${model}: every shown supplier/category pair is in the profile`,
+    built.items.flatMap(i => i.affects).every(a => pairs.has(`${a.supplier}|${a.category}`)), true);
+}
+
+console.log("-- route: same two calls, no extra model calls --");
+check("search step on FAST, structuring step on SMART", (route.match(/tier: "(fast|smart)"/g) || []), ['tier: "fast"', 'tier: "smart"']);
 check("exactly two callGeminiWithRetry calls (search + structuring)", (route.match(/callGeminiWithRetry\(\{/g) || []).length, 2);
 check("route runs the supplier check", /buildStructuralRiskItems\(/.test(route), true);
 check("both calls cache 24h", (route.match(/cacheDurationMs: 24 \* 60 \* 60 \* 1000/g) || []).length, 2);

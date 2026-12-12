@@ -1,3 +1,5 @@
-• Port congestion risk in Taiwan: The strike at Kaohsiung port threatens critical outbound shipments of finished electronics to Meridian's US distribution centers, compounding existing maritime delays.
-• Tariff exposure on Chinese imports: The newly announced duties on circuit boards will directly inflate component costs for manufacturing partners in China, squeezing Meridian's profit margins.
-• Mitigation opportunity via Mexico: Meridian should immediately evaluate shifting assembly operations and component sourcing to its Mexican supplier network to bypass both the Taiwanese port bottleneck and the new Chinese tariffs.
+• Taiwan Typhoon Disruption: Kaohsiung Precision Semiconductor supplies 30 percent of Northgate's microcontrollers with a 42-day lead time, creating an immediate inventory threat for the Backup Battery Pack which currently sits below its reorder point at just 16 days on hand.
+
+• Mexico Border Bottleneck: The Laredo crossing strike directly impacts Monterrey Wire & Harness, disrupting the 10 percent of component supply with the shortest baseline lead time of 14 days.
+
+• South Korea Cost Escalation: Surging lithium prices driven by Hanul Power Cells demand will inflate production costs for the Backup Battery Pack and Smart Thermostat T2 lines, the latter of which already violates safety thresholds with only 21 days of inventory against a 30-day reorder point.

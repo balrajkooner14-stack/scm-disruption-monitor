@@ -1,0 +1,3 @@
+• Severe stockout risk for the Smart Thermostat T2, which is already 9 days below its reorder point, as the Kaohsiung port closure threatens to extend the 42-day lead time for critical microcontrollers from Kaohsiung Precision Semiconductor.
+• Cross-border logistics disruption from the Laredo trucker strike will delay incoming wire harnesses from Monterrey Wire & Harness, threatening overall assembly schedules despite having the shortest base lead time of 14 days.
+• Rising cell demand and pricing from South Korea will increase procurement costs from Hanul Power Cells, exacerbating replenishment challenges for the Backup Battery Pack which sits at an alarming 16 days of inventory against a 25-day reorder threshold.

@@ -90,8 +90,11 @@ export async function requireAiUser(route: string): Promise<AiGate> {
     if (!reserved.result.ok) throw new AiLimitError(reserved.result)
   }
 
-  const log = (outcome: AiUsageOutcome) => {
-    console.log(`[AI] route=${route} user=${uid} outcome=${outcome}${outcome === "model_call" ? ` store=${store}` : ""}`)
+  const log = (outcome: AiUsageOutcome, model?: string) => {
+    console.log(
+      `[AI] route=${route} user=${uid} outcome=${outcome}${model ? ` model=${model}` : ""}` +
+      `${outcome === "model_call" ? ` store=${store}` : ""}`
+    )
   }
 
   return { ok: true, userId: uid, usage: { reserve, log } }
@@ -99,15 +102,15 @@ export async function requireAiUser(route: string): Promise<AiGate> {
 
 // For the two streaming routes (chat, scenario), which call the model
 // directly: every request is a real model call, so reserve first.
-export async function reserveStreamingCall(usage: AiUsageHooks): Promise<Response | null> {
+export async function reserveStreamingCall(usage: AiUsageHooks, model: string): Promise<Response | null> {
   try {
     await usage.reserve()
   } catch (error) {
-    usage.log("limited")
+    usage.log("limited", model)
     const limited = aiLimitResponse(error)
     if (limited) return limited
     throw error
   }
-  usage.log("model_call")
+  usage.log("model_call", model)
   return null
 }
