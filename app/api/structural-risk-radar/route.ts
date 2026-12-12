@@ -1,31 +1,23 @@
 import { NextRequest, NextResponse } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { AI_UNAVAILABLE_MESSAGE, callGeminiWithRetry, GroundingSource, geminiKeyMissing } from "@/lib/gemini"
-import { Type, type Schema } from "@google/genai"
-import { radarFindingsFromText, type RadarFinding } from "@/lib/aiParse"
+import type { Schema } from "@google/genai"
+import { parseModelJson } from "@/lib/aiParse"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 import { contentHash, userCacheKey } from "@/lib/aiCacheKeys"
+import {
+  STRUCTURAL_RISK_SCHEMA,
+  buildStructuralRiskItems,
+  buildStructuringPrompt,
+  relevantStructuralRisks,
+  type StructuralRiskItem,
+} from "@/lib/structuralRisk"
 
-export type { RadarFinding }
-
-// Step 2's output shape. Applied without search: with a schema the model stopped searching.
-const RADAR_SCHEMA: Schema = {
-  type: Type.ARRAY,
-  maxItems: "4",
-  items: {
-    type: Type.OBJECT,
-    required: ["name", "riskType", "description", "relevanceToProfile"],
-    properties: {
-      name: { type: Type.STRING },
-      riskType: { type: Type.STRING, enum: ["Chokepoint", "Single-Source Material", "Capacity Concentration"] },
-      description: { type: Type.STRING },
-      relevanceToProfile: { type: Type.STRING },
-    },
-  },
-}
+export type { StructuralRiskItem }
 
 export interface StructuralRiskRadarResponse {
-  findings: RadarFinding[]
+  /** Verified reference items first, then AI-sourced, each by relevance to this company. */
+  items: StructuralRiskItem[]
   sources: GroundingSource[]
   generatedAt: string
   isStale?: boolean
@@ -61,7 +53,7 @@ export async function POST(req: NextRequest) {
 
     if (categories.length === 0) {
       const empty: StructuralRiskRadarResponse = {
-        findings: [],
+        items: [],
         sources: [],
         generatedAt: new Date().toISOString(),
       }
@@ -106,51 +98,50 @@ current, say so plainly. Do not invent risks.`
       usage: gate.usage,
     })
 
-    let findings: RadarFinding[] = []
+    // Curated reference risks: the keyword match is only a first filter. The
+    // structuring call below judges each candidate against the actual suppliers.
+    const candidates = relevantStructuralRisks(profile)
+    const hasSources = sources.length > 0
+    if (!hasSources) {
+      // No grounding citations: the notes aren't attributable to a source, so no AI findings.
+      console.log(`[AI] route=structural-risk-radar no grounding sources, returning no AI findings`)
+    }
+
+    let items: StructuralRiskItem[] = []
     let structuringStale = false
-    if (sources.length === 0) {
-      // No grounding citations: nothing here is attributable to a source, so show nothing.
-      console.log(`[AI] route=structural-risk-radar no grounding sources, returning no findings`)
-    } else {
-      const direct = radarFindingsFromText(text)
-      if (direct !== null) {
-        findings = direct
-      } else {
-        // Step 2: turn the grounded notes into the card's shape. No search here, so the
-        // schema holds; the prompt limits it to what the notes already say.
-        const structured = await callGeminiWithRetry({
-          cacheKey: userCacheKey(gate.userId, `radar-structured-${contentHash(text)}`),
-          cacheDurationMs: 24 * 60 * 60 * 1000,
-          staleCacheDurationMs: 7 * 24 * 60 * 60 * 1000,
-          maxRetries: 3,
-          responseSchema: RADAR_SCHEMA,
-          prompt: `Convert the research notes below into a JSON array of at most 4 structural supply chain
-risk findings for a company sourcing ${categories.join(", ")}.
-
-Use ONLY facts stated in the notes. Do not add findings, facts or figures that are not in
-the notes. Skip generic or transient items (a single strike, weather event or tariff
-announcement). If the notes hold no specific structural finding, return [].
-
-For each finding: name (short: a company, chokepoint or material), riskType (Chokepoint,
-Single-Source Material or Capacity Concentration), description (2-3 sentences with the
-notes' specific facts and figures), relevanceToProfile (one sentence on why it matters to
-a company sourcing ${categories.join(", ")}).
-
-RESEARCH NOTES:
-${text}`,
-          usage: gate.usage,
-        })
-        structuringStale = structured.isStale
-        findings = radarFindingsFromText(structured.result) ?? []
-        if (findings.length === 0) {
-          console.log(`[AI] route=structural-risk-radar structuring returned no usable findings`)
-        }
+    if (hasSources || candidates.length > 0) {
+      // Step 2 (the one structuring call, no search, so the schema holds): judges the
+      // curated candidates and structures the notes, each tied to named suppliers.
+      const structuringPrompt = buildStructuringPrompt(profile, candidates, hasSources ? text : null)
+      const structured = await callGeminiWithRetry({
+        cacheKey: userCacheKey(gate.userId, `radar-structured-${contentHash(structuringPrompt)}`),
+        cacheDurationMs: 24 * 60 * 60 * 1000,
+        staleCacheDurationMs: 7 * 24 * 60 * 60 * 1000,
+        maxRetries: 3,
+        responseSchema: STRUCTURAL_RISK_SCHEMA as unknown as Schema,
+        prompt: structuringPrompt,
+        usage: gate.usage,
+      })
+      structuringStale = structured.isStale
+      let parsed: unknown = null
+      try {
+        parsed = parseModelJson<unknown>(structured.result)
+      } catch {
+        console.log(`[AI] route=structural-risk-radar structuring returned no JSON`)
       }
+      const built = buildStructuralRiskItems(parsed, candidates, profile.suppliers, hasSources)
+      items = built.items
+      const c = built.counts
+      // Counts only: names would echo the customer's suppliers.
+      console.log(
+        `[AI] route=structural-risk-radar supplier check: curated kept=${c.curatedKept} hidden=${c.curatedHidden}, ` +
+        `ai kept=${c.aiKept} dropped=${c.aiDropped}`
+      )
     }
 
     const response: StructuralRiskRadarResponse = {
-      findings: findings.slice(0, 4),
-      sources: sources.slice(0, 6),
+      items,
+      sources: items.some(i => i.kind === "ai") ? sources.slice(0, 6) : [],
       generatedAt: new Date().toISOString(),
       isStale: isStale || structuringStale,
     }

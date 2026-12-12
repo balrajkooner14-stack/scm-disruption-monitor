@@ -37,6 +37,7 @@
     "../lib/siteUrl.ts",
     "../lib/aiCacheKeys.ts",
     "../lib/loginHeadlines.ts",
-    "../lib/aiParse.ts"
+    "../lib/aiParse.ts",
+    "../lib/structuralRisk.ts"
   ]
 }

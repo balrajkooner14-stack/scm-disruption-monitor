@@ -1,0 +1,20 @@
+{
+  "companyName": "Northgate Climate Controls",
+  "sector": "Electronics",
+  "headquartersCountry": "Canada",
+  "tradeLanes": ["Asia-Pacific to US West Coast", "Latin America to US"],
+  "suppliers": [
+    { "id": "926f87b3-1b7a-4bcd-9d9e-04f676138616", "name": "Kaohsiung Precision Semiconductor", "region": "Asia Pacific", "country": "Taiwan", "category": "Microcontrollers", "leadTimeDays": 42, "sharePercent": 30 },
+    { "id": "1f00fce2-4ea2-4689-b22a-0afd3ead4ab8", "name": "Shenzhen Brightway Assembly", "region": "Asia Pacific", "country": "China", "category": "PCB and contract assembly", "leadTimeDays": 28, "sharePercent": 25 },
+    { "id": "f751c7a2-9a50-42bf-9a5f-2271080790c8", "name": "Hanul Power Cells", "region": "Asia Pacific", "country": "South Korea", "category": "Lithium battery cells", "leadTimeDays": 35, "sharePercent": 20 },
+    { "id": "a75da77f-5bd6-42c9-9b6a-a9a5c6ad9e85", "name": "Saigon Polymer Works", "region": "Asia Pacific", "country": "Vietnam", "category": "Plastic enclosures", "leadTimeDays": 30, "sharePercent": 15 },
+    { "id": "53bf41da-1b29-4e87-8260-d764b0df3ae3", "name": "Monterrey Wire & Harness", "region": "North America", "country": "Mexico", "category": "Wire harnesses", "leadTimeDays": 14, "sharePercent": 10 }
+  ],
+  "productLines": [
+    { "id": "4ba9cf78-2587-47dd-a3ca-31fef732cb68", "name": "Smart Thermostat T2", "reorderPointDays": 30, "primarySupplierId": "926f87b3-1b7a-4bcd-9d9e-04f676138616", "inventoryDaysOnHand": 21 },
+    { "id": "ac79cff1-757a-4652-96be-c69a5c1f4477", "name": "Wireless Sensor Hub", "reorderPointDays": 20, "primarySupplierId": "1f00fce2-4ea2-4689-b22a-0afd3ead4ab8", "inventoryDaysOnHand": 35 },
+    { "id": "695b9744-ff29-453f-a0d2-1b9e21212035", "name": "Backup Battery Pack", "reorderPointDays": 25, "primarySupplierId": "f751c7a2-9a50-42bf-9a5f-2271080790c8", "inventoryDaysOnHand": 16 },
+    { "id": "3f3bae15-efcb-45dd-8528-a8bae2943812", "name": "Outdoor Control Box", "reorderPointDays": 20, "primarySupplierId": "a75da77f-5bd6-42c9-9b6a-a9a5c6ad9e85", "inventoryDaysOnHand": 48 }
+  ],
+  "updatedAt": "2026-12-12T00:00:00.000Z"
+}

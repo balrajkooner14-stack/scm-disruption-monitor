@@ -20,7 +20,6 @@ import DisruptionUpdatePrompt from "@/components/DisruptionUpdatePrompt"
 import SetupChecklist from "@/components/SetupChecklist"
 import LaborCalendarCard from "@/components/LaborCalendarCard"
 import StructuralRiskCard from "@/components/StructuralRiskCard"
-import AIRiskRadarCard from "@/components/AIRiskRadarCard"
 import SupplyChainNetworkGraph from "@/components/SupplyChainNetworkGraph"
 import AIChatPanel from "@/components/AIChatPanel"
 import ScenarioPlanner from "@/components/ScenarioPlanner"
@@ -358,7 +357,6 @@ export default function DashboardClient({ events }: DashboardClientProps) {
                 />
               </div>
             </div>
-            <AIRiskRadarCard />
             <StructuralRiskCard />
             <LaborCalendarCard />
           </div>
