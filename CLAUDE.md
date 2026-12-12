@@ -2116,7 +2116,7 @@ v5.4 — Gemini model setting (Dec 12, 2026). PR #4, branch fix/gemini-model. Th
   returning no findings", so the card showed no findings. Check whether Google Search grounding works for the new
   Google project (Gemini API → grounding with Google Search enabled / billed on that project, and whether the
   Vercel key is the same one as .env.local). Note: from a dev machine on Dec 12 with the .env.local key, the same
-  radar prompt returned 8-11 grounding chunks on 4 of 5 runs, so it is not the code path itself. If grounding
+  step-1 radar call returned 8-11 grounding chunks on 4 of 4 runs, so the code path itself can ground. If grounding
   is unavailable, the card correctly stays empty rather than showing unsourced findings — do not remove that guard.
 - NEXT SESSION FIRST: owner re-tests email-code sign-up on production with a never-used email (ideally through
   onboarding to First light). Then verify in Supabase: new auth.users row, last_sign_in_at set, profiles row with
