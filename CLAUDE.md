@@ -15,6 +15,8 @@ systematic trading and financial markets background.
 - Status: v5.2 (invite-only access + AI limits) merged and live — PR #2 merged to main (00a9ba2), deployed
   to production via GitHub (Dec 6, 2026).
 - v5.3 (AI usage hardening) merged and live — PR #3 merged to main (ac477a7), production deploy READY (Dec 6, 2026).
+- v5.4 (Gemini model setting) merged as PR #4 (Dec 12, 2026) after the owner tested the Preview. See "Gemini model
+  setting (v5.4)".
   See "AI usage hardening (v5.3)".
 - v5.1 live (onboarding + sign-in), deployed Oct 18, 2026 — PR #1 fast-forwarded to main
   (5bfac84), Vercel production deploy Ready. See "Onboarding and auth (v5.1)".
@@ -562,7 +564,10 @@ Plan: docs/superpowers/plans/2026-12-06-ai-usage-hardening.md.
   Foreglow tells you." Known borderline: sanctions headlines about politics pass as "trade".
 
 ## Gemini model setting (v5.4)
-Branch fix/gemini-model. Owner-authorized edits: lib/gemini.ts and app/api/** for this batch.
+Merged as PR #4 (Dec 12, 2026). Owner-authorized edits: lib/gemini.ts and app/api/** for this batch.
+- Owner tested the Preview: brief, Advisor, chat, scenario and Why-this-matters all work; logs show model_call and
+  no [Gemini] errors. The radar did NOT show findings there (see the follow-up under Known issues).
+- Owner decision: the "Google Gemini" mentions in the footer, PDF footer and About page stay as they are.
 - GEMINI_MODEL (lib/gemini.ts) = process.env.GEMINI_MODEL or "gemini-3.5-flash-lite". No other file names a model;
   chat and scenario import it for their streaming calls.
 - geminiThinkingConfig(model): Gemini 2.x → { thinkingBudget: 0 }; anything else → { thinkingLevel: MINIMAL }.
@@ -2084,6 +2089,17 @@ v5.3 — AI usage hardening (Dec 6, 2026). PR #3 merged to main (ac477a7); produ
           correct. Production: /login shows the new copy, signed-out /api/advisor 401 with the unauthorized log line.
           A signed-in production call logging store=supabase is being confirmed by the owner separately.
 
+v5.4 — Gemini model setting (Dec 12, 2026). PR #4, branch fix/gemini-model. The new GEMINI_API_KEY's project cannot
+        use gemini-2.5-flash (404), so all AI failed in production. One GEMINI_MODEL setting (default
+        gemini-3.5-flash-lite), model-aware thinking config, customer-safe errors with server-side reasons, shared
+        lib/aiParse.ts, two-step radar. See "Gemini model setting (v5.4)".
+        Verified: real requests from a dev machine (400 with thinkingBudget 0, 200 with thinkingLevel MINIMAL for plain,
+          grounded and streaming calls; the radar's two steps chained gave 8 citations then 4 findings), npm run
+          verify (new verify-ai-parse.js on captured 3.5 Flash-Lite responses), lint (3 pre-existing warnings), build.
+          Owner tested the Preview (brief, Advisor, chat, scenario, Why this matters).
+        NOT verified: radar findings on a deployment (Preview logged no grounding sources), cost estimate and import
+          on a deployment.
+
 ## Known issues / next session notes
 - v5.2 (merged): the OWNER STEPS still open — do the OWNER STEPS in "Invite-only access (v5.2)" (migration,
   disable public sign-ups in Supabase, email templates + Site URL, env vars). The invite → set-password flow has
@@ -2096,6 +2112,12 @@ v5.3 — AI usage hardening (Dec 6, 2026). PR #3 merged to main (ac477a7); produ
 - v5.3 RESOLVED (live, migration applied Dec 7 UTC): service-role only. Old note: the ai_usage_reserve() SQL function is callable by any signed-in user directly (only an anon key exists),
   so a user could pass their own limits; the hard ceilings in the function cap the damage (500/day per user).
   Adding SUPABASE_SERVICE_ROLE_KEY and revoking authenticated execute would close it.
+- v5.4 FOLLOW-UP: on the Preview the risk radar logged "[AI] route=structural-risk-radar no grounding sources,
+  returning no findings", so the card showed no findings. Check whether Google Search grounding works for the new
+  Google project (Gemini API → grounding with Google Search enabled / billed on that project, and whether the
+  Vercel key is the same one as .env.local). Note: from a dev machine on Dec 12 with the .env.local key, the same
+  radar prompt returned 8-11 grounding chunks on 4 of 5 runs, so it is not the code path itself. If grounding
+  is unavailable, the card correctly stays empty rather than showing unsourced findings — do not remove that guard.
 - NEXT SESSION FIRST: owner re-tests email-code sign-up on production with a never-used email (ideally through
   onboarding to First light). Then verify in Supabase: new auth.users row, last_sign_in_at set, profiles row with
   onboarding.completedAt. That also covers the never-browser-tested signed-in onboarding save. Then push this
