@@ -627,6 +627,11 @@ line lives there: optional model argument on usage.log and reserveStreamingCall)
   sets none (model default), as before.
 - Logs: "[AI] route=<r> user=<id> outcome=<o> model=<model> [store=…]" — the model is on every outcome line.
   logGeminiError lines carry the model of the failing call.
+- Owner tested the Preview (Dec 12, 2026): logs show gemini-3.8-flash on advisor, chat and structural risk step 2,
+  flash-lite elsewhere, no [Gemini] errors; structural risk severity graded Critical/Elevated/Watch with the correct
+  suppliers. Owner decision: keep gemini-3.8-flash at thinking LOW.
+- LATENCY NOTE: Advisor takes ~10s+ on first load with SMART at LOW thinking. If that is too slow, set
+  GEMINI_MODEL_SMART=gemini-3.5-flash in Vercel (accepts MINIMAL thinking; no code change).
 - Fixtures: scripts/capture-ai-fixtures.mjs <model…> (not part of verify; needs .env.local) writes
   scripts/fixtures/ai-responses/<model>/ using each route's output format + the Northgate profile, and the real radar
   search + structuring steps (structural-risk.json). verify-ai-parse.js and verify-structural-risk.js run both models'
