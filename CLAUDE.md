@@ -15,6 +15,8 @@ systematic trading and financial markets background.
 - Status: v5.2 (invite-only access + AI limits) merged and live — PR #2 merged to main (00a9ba2), deployed
   to production via GitHub (Dec 6, 2026).
 - v5.3 (AI usage hardening) merged and live — PR #3 merged to main (ac477a7), production deploy READY (Dec 6, 2026).
+- v5.4 (Gemini model setting) merged as PR #4 (Dec 12, 2026) after the owner tested the Preview. See "Gemini model
+  setting (v5.4)".
   See "AI usage hardening (v5.3)".
 - v5.1 live (onboarding + sign-in), deployed Oct 18, 2026 — PR #1 fast-forwarded to main
   (5bfac84), Vercel production deploy Ready. See "Onboarding and auth (v5.1)".
@@ -28,7 +30,8 @@ systematic trading and financial markets background.
 - Fonts: Newsreader (serif headings/numbers) + Public Sans (UI) via next/font/google
 - Map: react-simple-maps (world heatmap)
 - News API: GDELT DOC 2.0 — https://api.gdeltproject.org/api/v2/doc/doc (FREE, no key)
-- AI summary: Google Gemini API — model: gemini-2.5-flash — env var: GEMINI_API_KEY
+- AI summary: Google Gemini API — model: GEMINI_MODEL env var, default gemini-3.5-flash-lite (lib/gemini.ts, the
+  only place a model is chosen) — key env var: GEMINI_API_KEY
 - AI SDK: @google/genai (NOT the deprecated @google/generative-ai)
 - Commodity data: Yahoo Finance futures API (FREE, no key) — CL=F, NG=F, HG=F, ZW=F
 - PDF export: jsPDF v4 (client-side, browser-only)
@@ -36,7 +39,9 @@ systematic trading and financial markets background.
 - Hosting: Vercel Hobby (free tier)
 
 ## Environment variables
-- GEMINI_API_KEY — Google Gemini AI (billing enabled, no daily limit)
+- GEMINI_API_KEY — Google Gemini AI. Replaced Dec 12, 2026 with a key on a new Google project, which cannot use
+  gemini-2.5-flash (404 "no longer available to new users")
+- GEMINI_MODEL — optional, default gemini-3.5-flash-lite (v5.4)
 - NEXT_PUBLIC_SUPABASE_URL — https://zekhnneilcploogfudsp.supabase.co
 - NEXT_PUBLIC_SUPABASE_ANON_KEY — anon public key (safe for client-side)
 
@@ -350,6 +355,8 @@ systematic trading and financial markets background.
   supabase.ts                     → createClient() — browser Supabase client (createBrowserClient, safe fallback during build)
   supabase-admin.ts               → createAdminClient(): server-only service-role client for ai_usage_reserve (v5.3)
   aiCacheKeys.ts                  → userCacheKey(userId, key), contentHash(text) for Gemini cache keys (v5.3)
+  aiParse.ts                      → parseModelJson() (fences, prose-wrapped JSON), parseBulletSummary(), RadarFinding +
+                                    validRadarFindings()/radarFindingsFromText(). Every AI route parses through it (v5.4)
   loginHeadlines.ts               → selectLoginHeadlines(), cleanHeadline(), relativeTime() for the login panel (v5.3)
   supabase-server.ts              → createServerSupabaseClient() — server component client (createServerClient + CookieOptions)
   parseImportFile.ts              → Client-side file parser: parseFile() for CSV (papaparse) and Excel (xlsx),
@@ -555,6 +562,33 @@ Plan: docs/superpowers/plans/2026-12-06-ai-usage-hardening.md.
   and " - Source" suffixes and GDELT spacing; NOAA → "Tornado Warning" + "City, ST". Tiles: headline, place · time
   (time after mount). None qualify → no tiles and no closing line. Copy: "Which of these touch your suppliers?
   Foreglow tells you." Known borderline: sanctions headlines about politics pass as "trade".
+
+## Gemini model setting (v5.4)
+Merged as PR #4 (Dec 12, 2026). Owner-authorized edits: lib/gemini.ts and app/api/** for this batch.
+- Owner tested the Preview: brief, Advisor, chat, scenario and Why-this-matters all work; logs show model_call and
+  no [Gemini] errors. The radar did NOT show findings there (see the follow-up under Known issues).
+- Owner decision: the "Google Gemini" mentions in the footer, PDF footer and About page stay as they are.
+- GEMINI_MODEL (lib/gemini.ts) = process.env.GEMINI_MODEL or "gemini-3.5-flash-lite". No other file names a model;
+  chat and scenario import it for their streaming calls.
+- geminiThinkingConfig(model): Gemini 2.x → { thinkingBudget: 0 }; anything else → { thinkingLevel: MINIMAL }.
+  Gemini 3.5 Flash-Lite answers thinkingBudget: 0 with 400 INVALID_ARGUMENT (checked Dec 12, 2026).
+- Customer-facing errors: AI_UNAVAILABLE_MESSAGE ("AI analysis is temporarily unavailable.") from every route;
+  the brief banner reads "AI analysis is temporarily unavailable. Your events and numbers are still up to date."
+  No UI copy mentions keys or the provider's console. Real reasons are logged: geminiKeyMissing(route) →
+  "[AI] route=… GEMINI_API_KEY is not set", logGeminiError → "[Gemini] … model=… status=…: message".
+- Panel captions say "AI-generated · verify before acting" (they said "Google Gemini 2.5 Flash"). The footer, PDF
+  footer, About page and radar card still say Google Gemini, without a version.
+- Structural risk radar is now TWO calls when needed. On 3.5 Flash-Lite, a grounded request asked for JSON came back
+  as markdown prose (2 of 2); JSON mode without a schema used its own keys; JSON mode + responseSchema never searched
+  (0 queries, 3 of 3) and invented unsourced findings. So: step 1 = the unchanged search prompt (facts + citations);
+  if its text is already a valid findings array, use it; else step 2 = no search, responseSchema RADAR_SCHEMA,
+  "use only facts in the notes", cache key userCacheKey(user, radar-structured-<hash of notes>). Step 1 with zero
+  grounding sources → no findings (never unsourced ones). Both steps count against the AI limits.
+- callGeminiWithRetry: options model and thinkingBudget removed; responseSchema added (never combine with search).
+- Tests: scripts/verify-ai-parse.js runs real 3.5 Flash-Lite responses (scripts/fixtures/ai-responses/
+  gemini-3.5-flash-lite/, captured Dec 12, 2026 with each route's own format instructions and a sample company)
+  through the routes' parsers, plus edge cases and the model/thinking settings. If GEMINI_MODEL changes, capture
+  new fixtures the same way.
 
 ## Onboarding and auth (v5.1)
 Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in onboarding-reference/).
@@ -2055,6 +2089,17 @@ v5.3 — AI usage hardening (Dec 6, 2026). PR #3 merged to main (ac477a7); produ
           correct. Production: /login shows the new copy, signed-out /api/advisor 401 with the unauthorized log line.
           A signed-in production call logging store=supabase is being confirmed by the owner separately.
 
+v5.4 — Gemini model setting (Dec 12, 2026). PR #4, branch fix/gemini-model. The new GEMINI_API_KEY's project cannot
+        use gemini-2.5-flash (404), so all AI failed in production. One GEMINI_MODEL setting (default
+        gemini-3.5-flash-lite), model-aware thinking config, customer-safe errors with server-side reasons, shared
+        lib/aiParse.ts, two-step radar. See "Gemini model setting (v5.4)".
+        Verified: real requests from a dev machine (400 with thinkingBudget 0, 200 with thinkingLevel MINIMAL for plain,
+          grounded and streaming calls; the radar's two steps chained gave 8 citations then 4 findings), npm run
+          verify (new verify-ai-parse.js on captured 3.5 Flash-Lite responses), lint (3 pre-existing warnings), build.
+          Owner tested the Preview (brief, Advisor, chat, scenario, Why this matters).
+        NOT verified: radar findings on a deployment (Preview logged no grounding sources), cost estimate and import
+          on a deployment.
+
 ## Known issues / next session notes
 - v5.2 (merged): the OWNER STEPS still open — do the OWNER STEPS in "Invite-only access (v5.2)" (migration,
   disable public sign-ups in Supabase, email templates + Site URL, env vars). The invite → set-password flow has
@@ -2067,6 +2112,12 @@ v5.3 — AI usage hardening (Dec 6, 2026). PR #3 merged to main (ac477a7); produ
 - v5.3 RESOLVED (live, migration applied Dec 7 UTC): service-role only. Old note: the ai_usage_reserve() SQL function is callable by any signed-in user directly (only an anon key exists),
   so a user could pass their own limits; the hard ceilings in the function cap the damage (500/day per user).
   Adding SUPABASE_SERVICE_ROLE_KEY and revoking authenticated execute would close it.
+- v5.4 FOLLOW-UP: on the Preview the risk radar logged "[AI] route=structural-risk-radar no grounding sources,
+  returning no findings", so the card showed no findings. Check whether Google Search grounding works for the new
+  Google project (Gemini API → grounding with Google Search enabled / billed on that project, and whether the
+  Vercel key is the same one as .env.local). Note: from a dev machine on Dec 12 with the .env.local key, the same
+  step-1 radar call returned 8-11 grounding chunks on 4 of 4 runs, so the code path itself can ground. If grounding
+  is unavailable, the card correctly stays empty rather than showing unsourced findings — do not remove that guard.
 - NEXT SESSION FIRST: owner re-tests email-code sign-up on production with a never-used email (ideally through
   onboarding to First light). Then verify in Supabase: new auth.users row, last_sign_in_at set, profiles row with
   onboarding.completedAt. That also covers the never-browser-tested signed-in onboarding save. Then push this

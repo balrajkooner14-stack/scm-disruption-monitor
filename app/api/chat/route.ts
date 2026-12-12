@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
-import { geminiClient, isRateLimitError } from "@/lib/gemini"
+import { AI_UNAVAILABLE_MESSAGE, GEMINI_MODEL, geminiClient, geminiKeyMissing, geminiThinkingConfig, isRateLimitError, logGeminiError } from "@/lib/gemini"
 import { requireAiUser, reserveStreamingCall } from "@/lib/aiGuard"
 import { currentDaysOnHand, stockContext, type StockDates } from "@/lib/inventoryRisk"
 
@@ -23,12 +23,9 @@ export async function POST(req: NextRequest) {
     }
     const stock = profile ? stockContext(profile, stockDates) : null
 
-    if (
-      !process.env.GEMINI_API_KEY ||
-      process.env.GEMINI_API_KEY === "your_gemini_api_key_here"
-    ) {
+    if (geminiKeyMissing("chat")) {
       return new Response(
-        JSON.stringify({ error: "Gemini API key not configured" }),
+        JSON.stringify({ error: AI_UNAVAILABLE_MESSAGE }),
         { status: 503, headers: { "Content-Type": "application/json" } }
       )
     }
@@ -93,11 +90,11 @@ specifically helpful. Write like a knowledgeable colleague, not a report.`
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const chat = geminiClient.chats.create({
-          model: "gemini-2.5-flash",
+          model: GEMINI_MODEL,
           history,
           config: {
             systemInstruction: systemPrompt,
-            thinkingConfig: { thinkingBudget: 0 },
+            thinkingConfig: geminiThinkingConfig(),
           },
         })
         stream = await chat.sendMessageStream({
@@ -117,6 +114,7 @@ specifically helpful. Write like a knowledgeable colleague, not a report.`
     }
 
     if (!stream) {
+      logGeminiError("chat stream", lastError)
       const encoder = new TextEncoder()
       const fallback = isRateLimitError(lastError)
         ? "I'm experiencing high demand right now. Please wait 15 seconds and try again."

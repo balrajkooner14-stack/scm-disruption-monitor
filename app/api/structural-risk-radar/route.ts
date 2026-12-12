@@ -1,14 +1,27 @@
 import { NextRequest, NextResponse } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
-import { callGeminiWithRetry, GroundingSource } from "@/lib/gemini"
+import { AI_UNAVAILABLE_MESSAGE, callGeminiWithRetry, GroundingSource, geminiKeyMissing } from "@/lib/gemini"
+import { Type, type Schema } from "@google/genai"
+import { radarFindingsFromText, type RadarFinding } from "@/lib/aiParse"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
-import { userCacheKey } from "@/lib/aiCacheKeys"
+import { contentHash, userCacheKey } from "@/lib/aiCacheKeys"
 
-export interface RadarFinding {
-  name: string
-  riskType: "Chokepoint" | "Single-Source Material" | "Capacity Concentration"
-  description: string
-  relevanceToProfile: string
+export type { RadarFinding }
+
+// Step 2's output shape. Applied without search: with a schema the model stopped searching.
+const RADAR_SCHEMA: Schema = {
+  type: Type.ARRAY,
+  maxItems: "4",
+  items: {
+    type: Type.OBJECT,
+    required: ["name", "riskType", "description", "relevanceToProfile"],
+    properties: {
+      name: { type: Type.STRING },
+      riskType: { type: Type.STRING, enum: ["Chokepoint", "Single-Source Material", "Capacity Concentration"] },
+      description: { type: Type.STRING },
+      relevanceToProfile: { type: Type.STRING },
+    },
+  },
 }
 
 export interface StructuralRiskRadarResponse {
@@ -31,11 +44,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing profile" }, { status: 400 })
     }
 
-    if (
-      !process.env.GEMINI_API_KEY ||
-      process.env.GEMINI_API_KEY === "your_gemini_api_key_here"
-    ) {
-      return NextResponse.json({ error: "Gemini API key not configured" }, { status: 503 })
+    if (geminiKeyMissing("structural-risk-radar")) {
+      return NextResponse.json({ error: AI_UNAVAILABLE_MESSAGE }, { status: 503 })
     }
 
     const categories = Array.from(
@@ -90,36 +100,65 @@ response when search doesn't turn up anything specific and current.
 
 Respond ONLY with the raw JSON array. No markdown, no backticks, no preamble.`
 
+    // Step 1: search. Gemini 3 models often answer a grounded request in prose even
+    // when asked for JSON, so this call is only trusted for facts + citations.
     const { result: text, sources, isStale } = await callGeminiWithRetry({
       cacheKey,
       cacheDurationMs: 24 * 60 * 60 * 1000,
       staleCacheDurationMs: 7 * 24 * 60 * 60 * 1000,
       maxRetries: 3,
-      thinkingBudget: 0,
       enableGoogleSearch: true,
       prompt,
       usage: gate.usage,
     })
 
-    const cleaned = text
-      .replace(/```json\n?/g, "")
-      .replace(/```\n?/g, "")
-      .trim()
-
     let findings: RadarFinding[] = []
-    try {
-      const parsed = JSON.parse(cleaned)
-      if (Array.isArray(parsed)) findings = parsed
-    } catch {
-      // Malformed output — treat as no findings rather than erroring the whole card
-      findings = []
+    let structuringStale = false
+    if (sources.length === 0) {
+      // No grounding citations: nothing here is attributable to a source, so show nothing.
+      console.log(`[AI] route=structural-risk-radar no grounding sources, returning no findings`)
+    } else {
+      const direct = radarFindingsFromText(text)
+      if (direct !== null) {
+        findings = direct
+      } else {
+        // Step 2: turn the grounded notes into the card's shape. No search here, so the
+        // schema holds; the prompt limits it to what the notes already say.
+        const structured = await callGeminiWithRetry({
+          cacheKey: userCacheKey(gate.userId, `radar-structured-${contentHash(text)}`),
+          cacheDurationMs: 24 * 60 * 60 * 1000,
+          staleCacheDurationMs: 7 * 24 * 60 * 60 * 1000,
+          maxRetries: 3,
+          responseSchema: RADAR_SCHEMA,
+          prompt: `Convert the research notes below into a JSON array of at most 4 structural supply chain
+risk findings for a company sourcing ${categories.join(", ")}.
+
+Use ONLY facts stated in the notes. Do not add findings, facts or figures that are not in
+the notes. Skip generic or transient items (a single strike, weather event or tariff
+announcement). If the notes hold no specific structural finding, return [].
+
+For each finding: name (short: a company, chokepoint or material), riskType (Chokepoint,
+Single-Source Material or Capacity Concentration), description (2-3 sentences with the
+notes' specific facts and figures), relevanceToProfile (one sentence on why it matters to
+a company sourcing ${categories.join(", ")}).
+
+RESEARCH NOTES:
+${text}`,
+          usage: gate.usage,
+        })
+        structuringStale = structured.isStale
+        findings = radarFindingsFromText(structured.result) ?? []
+        if (findings.length === 0) {
+          console.log(`[AI] route=structural-risk-radar structuring returned no usable findings`)
+        }
+      }
     }
 
     const response: StructuralRiskRadarResponse = {
       findings: findings.slice(0, 4),
       sources: sources.slice(0, 6),
       generatedAt: new Date().toISOString(),
-      isStale,
+      isStale: isStale || structuringStale,
     }
 
     return NextResponse.json(response)

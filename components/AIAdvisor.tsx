@@ -312,7 +312,7 @@ export default function AIAdvisor({ events, onRecsLoaded }: AIAdvisorProps) {
       {/* Footer */}
       {lastFetched && (
         <p className="text-xs text-ink-3">
-          Generated {lastFetched.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} · Google Gemini 2.5 Flash · AI-assisted, verify before acting
+          Generated {lastFetched.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} · AI-assisted, verify before acting
         </p>
       )}
     </section>

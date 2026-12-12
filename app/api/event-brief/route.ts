@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { ScoredEvent } from "@/lib/scoreEvents"
 import { CompanyProfile } from "@/lib/profile"
 import { callGeminiWithRetry } from "@/lib/gemini"
+import { parseModelJson } from "@/lib/aiParse"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 import { userCacheKey } from "@/lib/aiCacheKeys"
 
@@ -57,17 +58,11 @@ No markdown. No backticks. Raw JSON only.`
       cacheDurationMs: 20 * 60 * 1000,
       staleCacheDurationMs: 60 * 60 * 1000,
       maxRetries: 2,
-      thinkingBudget: 0,
       prompt,
       usage: gate.usage,
     })
 
-    const cleaned = text
-      .replace(/```json\n?/g, "")
-      .replace(/```\n?/g, "")
-      .trim()
-
-    const brief: EventBriefResponse = JSON.parse(cleaned)
+    const brief: EventBriefResponse = parseModelJson<EventBriefResponse>(text)
 
     return NextResponse.json(brief)
   } catch (error) {

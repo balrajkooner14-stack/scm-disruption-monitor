@@ -1,0 +1,5 @@
+{
+  "brief": "The Kaohsiung port strike completely halts container handling in Taiwan, directly threatening inbound shipments of critical semiconductors from primary supplier Hsinchu Precision. Because Meridian Electronics holds only 12 days of stock for the smart thermostat, this disruption risks immediate stockouts of finished goods. Consequently, downstream assembly lines and customer fulfillment schedules will experience severe delays.",
+  "impact": "High",
+  "recommendation": "Contact Hsinchu Precision in Taiwan immediately to assess the strike's duration and explore emergency air freight options for time-sensitive semiconductor shipments."
+}

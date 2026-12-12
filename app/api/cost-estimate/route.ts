@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { CompanyProfile, Supplier } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
-import { callGeminiWithRetry } from "@/lib/gemini"
+import { AI_UNAVAILABLE_MESSAGE, callGeminiWithRetry, geminiKeyMissing } from "@/lib/gemini"
+import { parseModelJson } from "@/lib/aiParse"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 import { contentHash, userCacheKey } from "@/lib/aiCacheKeys"
 
@@ -38,12 +39,9 @@ export async function POST(req: NextRequest) {
       supplier: Supplier
     }
 
-    if (
-      !process.env.GEMINI_API_KEY ||
-      process.env.GEMINI_API_KEY === "your_gemini_api_key_here"
-    ) {
+    if (geminiKeyMissing("cost-estimate")) {
       return NextResponse.json(
-        { error: "Gemini API key not configured" },
+        { error: AI_UNAVAILABLE_MESSAGE },
         { status: 503 }
       )
     }
@@ -119,17 +117,11 @@ Respond ONLY with valid JSON. No markdown, no backticks.
       cacheDurationMs: 60 * 60 * 1000,
       staleCacheDurationMs: 4 * 60 * 60 * 1000,
       maxRetries: 3,
-      thinkingBudget: 0,
       prompt,
       usage: gate.usage,
     })
 
-    const cleaned = text
-      .replace(/```json\n?/g, "")
-      .replace(/```\n?/g, "")
-      .trim()
-
-    const estimate: CostEstimate = JSON.parse(cleaned)
+    const estimate: CostEstimate = parseModelJson<CostEstimate>(text)
 
     const result: CostEstimateResponse = {
       estimate,

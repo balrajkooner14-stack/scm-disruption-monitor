@@ -43,7 +43,7 @@ const DATA_SOURCES: { name: string; href: string; what: string }[] = [
     what: "Published US duty rates, looked up by the HS code on each product line.",
   },
   {
-    name: "Google Gemini 2.5 Flash",
+    name: "Google Gemini",
     href: "https://ai.google.dev/",
     what: "Summaries, recommendations, scenario analysis and the AI risk radar (with live Google Search grounding).",
   },

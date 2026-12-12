@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
-import { callGeminiWithRetry } from "@/lib/gemini"
+import { AI_UNAVAILABLE_MESSAGE, callGeminiWithRetry, geminiKeyMissing } from "@/lib/gemini"
+import { parseBulletSummary } from "@/lib/aiParse"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 import { userCacheKey } from "@/lib/aiCacheKeys"
 
@@ -16,12 +17,9 @@ export async function POST(request: Request) {
     const headlines: string[] = body.headlines ?? []
     const profile: CompanyProfile | null = body.profile ?? null
 
-    if (
-      !process.env.GEMINI_API_KEY ||
-      process.env.GEMINI_API_KEY === "your_gemini_api_key_here"
-    ) {
+    if (geminiKeyMissing("analyze")) {
       return NextResponse.json(
-        { summary: [], error: "Gemini API key not configured" },
+        { summary: [], error: AI_UNAVAILABLE_MESSAGE },
         { status: 503 }
       )
     }
@@ -69,30 +67,11 @@ ${headlines.join("\n")}`
       cacheKey,
       cacheDurationMs: 15 * 60 * 1000,
       staleCacheDurationMs: 60 * 60 * 1000,
-      thinkingBudget: 0,
       prompt,
       usage: gate.usage,
     })
 
-    const bullets = responseText
-      .split("\n")
-      .map((line: string) => line.trim())
-      .filter((line: string) =>
-        line.startsWith("•") ||
-        line.startsWith("-") ||
-        /^\d\./.test(line)
-      )
-      .map((line: string) => line.replace(/^[•\-\d\.]\s*/, "").trim())
-      .filter((line: string) => line.length > 0)
-      .slice(0, 3)
-
-    const finalBullets = bullets.length > 0
-      ? bullets
-      : responseText
-          .split(".")
-          .map((s: string) => s.trim())
-          .filter((s: string) => s.length > 20)
-          .slice(0, 3)
+    const finalBullets = parseBulletSummary(responseText)
 
     return NextResponse.json({ summary: finalBullets, isStale })
 

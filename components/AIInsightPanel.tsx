@@ -158,15 +158,7 @@ export default function AIInsightPanel({
     return (
       <div className={ui.card}>
         <p className={ui.meta}>
-          AI analysis unavailable — add your free Gemini API key at{" "}
-          <a
-            href="https://aistudio.google.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-ember underline"
-          >
-            aistudio.google.com
-          </a>
+          AI analysis is temporarily unavailable. Your events and numbers are still up to date.
         </p>
       </div>
     )
