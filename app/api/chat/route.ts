@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
-import { AI_UNAVAILABLE_MESSAGE, GEMINI_MODEL, geminiClient, geminiKeyMissing, geminiThinkingConfig, isRateLimitError, logGeminiError } from "@/lib/gemini"
+import { AI_UNAVAILABLE_MESSAGE, GEMINI_MODEL_SMART, geminiClient, geminiKeyMissing, geminiThinkingConfig, isRateLimitError, logGeminiError } from "@/lib/gemini"
 import { requireAiUser, reserveStreamingCall } from "@/lib/aiGuard"
 import { currentDaysOnHand, stockContext, type StockDates } from "@/lib/inventoryRisk"
 
@@ -79,7 +79,8 @@ specifically helpful. Write like a knowledgeable colleague, not a report.`
 
     const lastMessage = messages[messages.length - 1]
 
-    const limited = await reserveStreamingCall(gate.usage)
+    const model = GEMINI_MODEL_SMART
+    const limited = await reserveStreamingCall(gate.usage, model)
     if (limited) return limited
 
     // Retry loop with exponential backoff for rate limit errors
@@ -90,11 +91,11 @@ specifically helpful. Write like a knowledgeable colleague, not a report.`
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const chat = geminiClient.chats.create({
-          model: GEMINI_MODEL,
+          model,
           history,
           config: {
             systemInstruction: systemPrompt,
-            thinkingConfig: geminiThinkingConfig(),
+            thinkingConfig: geminiThinkingConfig(model),
           },
         })
         stream = await chat.sendMessageStream({
@@ -114,7 +115,7 @@ specifically helpful. Write like a knowledgeable colleague, not a report.`
     }
 
     if (!stream) {
-      logGeminiError("chat stream", lastError)
+      logGeminiError("chat stream", model, lastError)
       const encoder = new TextEncoder()
       const fallback = isRateLimitError(lastError)
         ? "I'm experiencing high demand right now. Please wait 15 seconds and try again."

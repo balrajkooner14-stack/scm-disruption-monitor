@@ -4,21 +4,40 @@ import { isAiLimitError } from "@/lib/aiLimits"
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! })
 
 /**
- * The one place the Gemini model is chosen. Every route, streaming or not, uses this.
- * Set GEMINI_MODEL in Vercel to switch models without a code change.
+ * The one place Gemini models are chosen (v5.6): two tiers, set in Vercel without a code
+ * change. FAST for routine summaries; SMART for the routes that need judgment.
+ * GEMINI_MODEL (the v5.4 single setting) still works as a fallback for FAST.
+ *
+ *   SMART: advisor, chat, scenario, structural-risk-radar step 2 (structuring/relevance)
+ *   FAST:  analyze (today's brief), event-brief (Why this matters), cost-estimate,
+ *          import-profile, structural-risk-radar step 1 (grounded search)
  */
-export const GEMINI_MODEL: string = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite"
+export const GEMINI_MODEL_FAST: string =
+  process.env.GEMINI_MODEL_FAST?.trim() || process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite"
+export const GEMINI_MODEL_SMART: string = process.env.GEMINI_MODEL_SMART?.trim() || "gemini-3.8-flash"
+
+export type GeminiTier = "fast" | "smart"
+
+export function geminiModel(tier: GeminiTier): string {
+  return tier === "smart" ? GEMINI_MODEL_SMART : GEMINI_MODEL_FAST
+}
+
+/** Every analysis call runs at this temperature. Chat keeps the model default. */
+export const ANALYSIS_TEMPERATURE = 0.2
 
 /**
- * Thinking kept to a minimum on every call (latency; chat/scenario have a 30s budget).
- * Gemini 2.x turns thinking off with thinkingBudget: 0. Gemini 3+ rejects that with
- * 400 INVALID_ARGUMENT (checked Dec 12, 2026 against gemini-3.5-flash-lite) and takes
- * thinkingLevel instead; MINIMAL is the closest equivalent.
+ * Thinking kept low on every call (latency; chat/scenario have a 30s budget). Checked
+ * Dec 12, 2026 with real requests:
+ *   Gemini 2.x: thinkingBudget 0 (Gemini 3+ answers that with 400 INVALID_ARGUMENT).
+ *   gemini-3.5-flash-lite, gemini-3.5-flash: thinkingLevel MINIMAL.
+ *   gemini-3.7-flash, gemini-3.8-flash: MINIMAL is a 400 ("not supported for this
+ *   model"); LOW is the lowest level they take.
+ * Rule: 2.x → budget 0; any "-lite" model or Gemini 3.0-3.5 Flash → MINIMAL; else LOW.
  */
-export function geminiThinkingConfig(model: string = GEMINI_MODEL): ThinkingConfig {
-  return /^gemini-2\./.test(model)
-    ? { thinkingBudget: 0 }
-    : { thinkingLevel: ThinkingLevel.MINIMAL }
+export function geminiThinkingConfig(model: string): ThinkingConfig {
+  if (/^gemini-2\./.test(model)) return { thinkingBudget: 0 }
+  if (/-lite\b/.test(model) || /^gemini-3(\.[0-5])?-flash/.test(model)) return { thinkingLevel: ThinkingLevel.MINIMAL }
+  return { thinkingLevel: ThinkingLevel.LOW }
 }
 
 /**
@@ -36,10 +55,10 @@ export function geminiKeyMissing(route: string): boolean {
 export const AI_UNAVAILABLE_MESSAGE = "AI analysis is temporarily unavailable."
 
 /** One server log line with the provider's real reason (status + message). */
-export function logGeminiError(where: string, error: unknown): void {
+export function logGeminiError(where: string, model: string, error: unknown): void {
   const e = (typeof error === "object" && error !== null ? error : {}) as { status?: unknown; message?: unknown }
   const message = typeof e.message === "string" ? e.message : String(error)
-  console.error(`[Gemini] ${where} model=${GEMINI_MODEL} status=${e.status ?? "-"}: ${message.slice(0, 500)}`)
+  console.error(`[Gemini] ${where} model=${model} status=${e.status ?? "-"}: ${message.slice(0, 500)}`)
 }
 
 export interface GroundingSource {
@@ -66,10 +85,13 @@ export type AiUsageOutcome = "cache_hit" | "joined_in_flight" | "model_call" | "
 // real model call is about to happen and throws AiLimitError past a limit.
 export interface AiUsageHooks {
   reserve(): Promise<void>
-  log(outcome: AiUsageOutcome): void
+  /** model: the model this request used (or would have used), for the [AI] log line. */
+  log(outcome: AiUsageOutcome, model?: string): void
 }
 
 export interface GeminiCallOptions {
+  /** Which model tier this call uses (see GEMINI_MODEL_FAST / GEMINI_MODEL_SMART). */
+  tier: GeminiTier
   cacheKey: string
   cacheDurationMs: number
   staleCacheDurationMs?: number
@@ -122,13 +144,14 @@ export async function callGeminiWithRetry(
     responseSchema,
     usage,
   } = options
+  const model = geminiModel(options.tier)
 
   const now = Date.now()
 
   // Return fresh cache immediately
   const cached = persistentCache.get(cacheKey)
   if (cached && now - cached.timestamp < cacheDurationMs) {
-    usage?.log("cache_hit")
+    usage?.log("cache_hit", model)
     return { result: cached.result, sources: cached.sources, fromCache: true, isStale: false }
   }
 
@@ -137,7 +160,7 @@ export async function callGeminiWithRetry(
   if (existingRequest) {
     try {
       const { result, sources } = await existingRequest
-      usage?.log("joined_in_flight")
+      usage?.log("joined_in_flight", model)
       return { result, sources, fromCache: true, isStale: false }
     } catch {
       // If in-flight request failed, fall through to try ourselves
@@ -149,9 +172,9 @@ export async function callGeminiWithRetry(
   const requestPromise = (async () => {
     if (usage) {
       await usage.reserve()
-      usage.log("model_call")
+      usage.log("model_call", model)
     }
-    return modelCaller(ai, GEMINI_MODEL, prompt, maxRetries, cacheKey, enableGoogleSearch, responseSchema)
+    return modelCaller(ai, model, prompt, maxRetries, cacheKey, enableGoogleSearch, responseSchema, ANALYSIS_TEMPERATURE)
   })()
 
   inFlightRequests.set(cacheKey, requestPromise)
@@ -175,12 +198,12 @@ export async function callGeminiWithRetry(
     // Serve stale cache on failure — including a usage limit: a cached answer
     // costs nothing, so it stays available past the limit.
     if (cached && now - cached.timestamp < staleCacheDurationMs) {
-      if (isAiLimitError(error)) usage?.log("stale_cache")
+      if (isAiLimitError(error)) usage?.log("stale_cache", model)
       console.log(`[Gemini] Rate limited — serving stale cache for ${cacheKey}`)
       return { result: cached.result, sources: cached.sources, fromCache: true, isStale: true }
     }
 
-    if (isAiLimitError(error)) usage?.log("limited")
+    if (isAiLimitError(error)) usage?.log("limited", model)
     throw error
   }
 }
@@ -192,7 +215,8 @@ async function makeGeminiCallWithRetry(
   maxRetries: number,
   cacheKey: string,
   enableGoogleSearch: boolean,
-  responseSchema?: Schema
+  responseSchema?: Schema,
+  temperature: number = ANALYSIS_TEMPERATURE
 ): Promise<{ result: string; sources: GroundingSource[] }> {
   let lastError: Error | null = null
 
@@ -203,6 +227,7 @@ async function makeGeminiCallWithRetry(
         contents: prompt,
         config: {
           thinkingConfig: geminiThinkingConfig(model),
+          temperature,
           ...(enableGoogleSearch ? { tools: [{ googleSearch: {} }] } : {}),
           ...(responseSchema ? { responseMimeType: "application/json", responseSchema } : {}),
         },
@@ -241,7 +266,7 @@ async function makeGeminiCallWithRetry(
         continue
       }
 
-      logGeminiError(`generateContent attempt ${attempt + 1}/${maxRetries}`, error)
+      logGeminiError(`generateContent attempt ${attempt + 1}/${maxRetries}`, model, error)
       break
     }
   }

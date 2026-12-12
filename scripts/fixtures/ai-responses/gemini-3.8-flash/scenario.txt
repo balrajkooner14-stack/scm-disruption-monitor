@@ -1,0 +1,29 @@
+### 1. IMMEDIATE IMPACT (Week 1-2)
+
+The sudden closure of Taiwanese ports immediately freezes outbound shipments of microcontrollers from Kaohsiung Precision Semiconductor, severing 30% of Northgate’s component pipeline. While finished goods inventory temporarily absorbs the shock, product lines immediately breach risk thresholds. The Smart Thermostat T2 sits at 21 days on hand, already well below its 30-day reorder point, while the Backup Battery Pack sits at an alarming 16 days against a 25-day reorder threshold. Because the normal lead time for Taiwanese semiconductors is 42 days, the immediate two-week disruption guarantees an extended replenishment void that cannot be mitigated by existing on-hand safety stock. Northgate faces imminent stockouts for the T2 thermostat before the port closure even concludes.
+
+### 2. CASCADING EFFECTS (Week 3 onwards)
+
+By week three, the upstream semiconductor freeze cascades into Shenzhen Brightway Assembly, where downstream contract assembly of printed circuit boards stalls due to missing microcontrollers. Even though battery cells from South Korea, plastics from Vietnam, and harnesses from Mexico continue to arrive on schedule, Northgate cannot complete finished assemblies. The Smart Thermostat T2 line completely stocks out during week four, halting fulfillment to Canadian and international HVAC distributors. Simultaneously, the Backup Battery Pack line exhausts its inventory, causing customer order backlogs and triggering contract penalty clauses. Work-in-progress inventory clogs Brightway’s Shenzhen facility, creating storage bottlenecks and driving up holding costs across unaffected sub-assemblies.
+
+### 3. RESPONSE PLAN ASSESSMENT
+
+The planned response to "expedite air freight" is fundamentally flawed and inadequate due to the following critical constraints:
+
+* **Logistical Bottlenecks:** A marine port closure typically grounds or congests regional infrastructure; air cargo capacity out of Taiwan will experience extreme demand surges, severe space constraints, and skyrocketing spot rates.
+* **Timing Mismatch:** With finished goods inventory at 16 to 21 days for critical SKUs, booking and clearing air freight cannot beat the stockout curve given Kaohsiung’s internal fabrication cycles.
+* **Component-Level Omission:** Air freight only resolves transit time, not the underlying production delay or regional export backlog accumulating at Taiwanese customs.
+* **Cost Inefficiency:** Flying dense, low-margin components will severely erode product margins without fully guaranteeing delivery dates.
+
+### 4. ALTERNATIVE ACTIONS
+
+Northgate must pivot immediately to a multi-tiered mitigation strategy to safeguard operations:
+
+* **Activate Secondary Sourcing:** Immediately qualify and place emergency orders for pin-compatible microcontrollers through authorized global distributors or secondary chipmakers outside Taiwan.
+* **Reallocate Assembly Priority:** Instruct Shenzhen Brightway to reallocate labor and line capacity toward the Outdoor Control Box and Wireless Sensor Hub, which have comfortable inventory buffers (48 and 35 days on hand, respectively).
+* **Reroute via Bonded Trucking/Barge:** Transport completed semiconductor batches via domestic bonded ground freight to alternative non-embargoed air hubs or secondary ports in the region if local airports are saturated.
+* **Implement Customer Allocation:** Ration existing T2 and Battery Pack stock to critical tier-one clients, converting remaining orders to backorder status to preserve customer relationships.
+
+### 5. RECOVERY OUTLOOK
+
+Full operational recovery will require ten to twelve weeks following the reopening of Taiwanese ports. Once the three-week embargo lifts, Kaohsiung Precision Semiconductor will face a massive export backlog, keeping localized transit sluggish despite air freight interventions. Shenzhen Brightway will require an additional two weeks to clear manufacturing bottlenecks and resume standard production rhythms. Northgate will not restore its target inventory levels across all four product lines until late in the subsequent quarter, demanding strict demand management and temporary shifts in assembly scheduling to stabilize working capital.

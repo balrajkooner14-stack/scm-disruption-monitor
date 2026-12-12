@@ -15,65 +15,83 @@ function check(label, actual, expected) {
   console.log(`  ${ok ? "PASS" : "FAIL"}  ${label} -> got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`);
 }
 const throws = fn => { try { fn(); return false } catch { return true } };
-const fixture = name => fs.readFileSync(path.join(__dirname, "fixtures/ai-responses/gemini-3.5-flash-lite", `${name}.txt`), "utf8");
+const FIXTURE_ROOT = path.join(__dirname, "fixtures/ai-responses");
+const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+let fixtureModel = MODELS[0];
+const fixture = name => fs.readFileSync(path.join(FIXTURE_ROOT, fixtureModel, `${name}.txt`), "utf8");
 const hasKeys = (obj, keys) => keys.every(k => obj[k] !== undefined && obj[k] !== null);
 
 (async () => {
   console.log("-- model setting (lib/gemini.ts) --");
-  check("GEMINI_MODEL defaults to gemini-3.5-flash-lite", gemini.GEMINI_MODEL, process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite");
-  check("Gemini 3 thinking: MINIMAL level (thinkingBudget 0 is a 400 there)", gemini.geminiThinkingConfig("gemini-3.5-flash-lite"), { thinkingLevel: "MINIMAL" });
+  check("FAST defaults to gemini-3.5-flash-lite (GEMINI_MODEL still a fallback)", gemini.GEMINI_MODEL_FAST,
+    process.env.GEMINI_MODEL_FAST?.trim() || process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite");
+  check("SMART defaults to gemini-3.8-flash", gemini.GEMINI_MODEL_SMART, process.env.GEMINI_MODEL_SMART?.trim() || "gemini-3.8-flash");
+  check("geminiModel picks the tier", [gemini.geminiModel("fast"), gemini.geminiModel("smart")], [gemini.GEMINI_MODEL_FAST, gemini.GEMINI_MODEL_SMART]);
+  check("analysis temperature is 0.2 or lower", gemini.ANALYSIS_TEMPERATURE <= 0.2, true);
+  check("3.5 Flash-Lite thinking: MINIMAL (thinkingBudget 0 is a 400 there)", gemini.geminiThinkingConfig("gemini-3.5-flash-lite"), { thinkingLevel: "MINIMAL" });
+  check("3.5 Flash thinking: MINIMAL", gemini.geminiThinkingConfig("gemini-3.5-flash"), { thinkingLevel: "MINIMAL" });
+  check("3.8 Flash thinking: LOW (MINIMAL is a 400 there)", gemini.geminiThinkingConfig("gemini-3.8-flash"), { thinkingLevel: "LOW" });
+  check("3.7 Flash thinking: LOW (MINIMAL is a 400 there)", gemini.geminiThinkingConfig("gemini-3.7-flash"), { thinkingLevel: "LOW" });
   check("Gemini 2.x thinking: budget 0", gemini.geminiThinkingConfig("gemini-2.5-flash"), { thinkingBudget: 0 });
   check("customer-safe message names no provider or key", /gemini|google|key/i.test(gemini.AI_UNAVAILABLE_MESSAGE), false);
 
   console.log("-- callGeminiWithRetry passes model, search and schema to the model call --");
   let seen = null;
-  gemini.__setModelCallerForVerify(async (_ai, model, _prompt, _retries, _key, search, schema) => {
-    seen = { model, search, schema: schema ? schema.type : null };
+  gemini.__setModelCallerForVerify(async (_ai, model, _prompt, _retries, _key, search, schema, temperature) => {
+    seen = { model, search, schema: schema ? schema.type : null, temperature };
     return { result: "[]", sources: [] };
   });
-  await gemini.callGeminiWithRetry({ cacheKey: "parse-1", cacheDurationMs: 1, prompt: "p", responseSchema: { type: "ARRAY" } });
-  check("schema call", seen, { model: gemini.GEMINI_MODEL, search: false, schema: "ARRAY" });
-  await gemini.callGeminiWithRetry({ cacheKey: "parse-2", cacheDurationMs: 1, prompt: "p", enableGoogleSearch: true });
-  check("search call", seen, { model: gemini.GEMINI_MODEL, search: true, schema: null });
+  const logged = [];
+  const usage = { reserve: async () => {}, log: (outcome, model) => logged.push(`${outcome} ${model}`) };
+  await gemini.callGeminiWithRetry({ tier: "smart", cacheKey: "parse-1", cacheDurationMs: 1, prompt: "p", responseSchema: { type: "ARRAY" }, usage });
+  check("schema call on SMART", seen, { model: gemini.GEMINI_MODEL_SMART, search: false, schema: "ARRAY", temperature: gemini.ANALYSIS_TEMPERATURE });
+  await gemini.callGeminiWithRetry({ tier: "fast", cacheKey: "parse-2", cacheDurationMs: 1, prompt: "p", enableGoogleSearch: true, usage });
+  check("search call on FAST", seen, { model: gemini.GEMINI_MODEL_FAST, search: true, schema: null, temperature: gemini.ANALYSIS_TEMPERATURE });
+  check("the [AI] log hook gets the model", logged, [`model_call ${gemini.GEMINI_MODEL_SMART}`, `model_call ${gemini.GEMINI_MODEL_FAST}`]);
   gemini.__setModelCallerForVerify(null);
 
-  console.log("-- real gemini-3.5-flash-lite responses --");
-  const advisor = P.parseModelJson(fixture("advisor"));
-  check("advisor: array of recommendations", Array.isArray(advisor) && advisor.length > 0, true);
-  check("advisor: every item has the card's fields",
-    advisor.every(r => hasKeys(r, ["id", "priority", "title", "problem", "action", "impact", "timeframe", "confidenceLevel"])), true);
-  check("advisor: priorities are known values", advisor.every(r => ["CRITICAL", "HIGH", "MEDIUM"].includes(r.priority)), true);
+  for (fixtureModel of MODELS) {
+    console.log(`-- real ${fixtureModel} responses --`);
+    const advisor = P.parseModelJson(fixture("advisor"));
+    check("advisor: array of recommendations", Array.isArray(advisor) && advisor.length > 0, true);
+    check("advisor: every item has the card's fields",
+      advisor.every(r => hasKeys(r, ["id", "priority", "title", "problem", "action", "impact", "timeframe", "confidenceLevel"])), true);
+    check("advisor: priorities are known values", advisor.every(r => ["CRITICAL", "HIGH", "MEDIUM"].includes(r.priority)), true);
 
-  const brief = P.parseModelJson(fixture("event-brief"));
-  check("event brief: brief/impact/recommendation", hasKeys(brief, ["brief", "impact", "recommendation"]), true);
-  check("event brief: impact is High/Medium/Low", ["High", "Medium", "Low"].includes(brief.impact), true);
+    const brief = P.parseModelJson(fixture("event-brief"));
+    check("event brief: brief/impact/recommendation", hasKeys(brief, ["brief", "impact", "recommendation"]), true);
+    check("event brief: impact is High/Medium/Low", ["High", "Medium", "Low"].includes(brief.impact), true);
 
-  const cost = P.parseModelJson(fixture("cost-estimate"));
-  check("cost estimate: numeric fields are numbers",
-    ["revenueAtRiskLow", "revenueAtRiskHigh", "mitigationCost", "netRiskReduction", "estimatedDurationDays", "urgencyDays"]
-      .every(k => typeof cost[k] === "number"), true);
+    const cost = P.parseModelJson(fixture("cost-estimate"));
+    check("cost estimate: numeric fields are numbers",
+      ["revenueAtRiskLow", "revenueAtRiskHigh", "mitigationCost", "netRiskReduction", "estimatedDurationDays", "urgencyDays"]
+        .every(k => typeof cost[k] === "number"), true);
 
-  const bullets = P.parseBulletSummary(fixture("analyze"));
-  check("analyze: 3 bullets", bullets.length, 3);
-  check("analyze: bullet markers stripped", bullets.every(b => !/^[•\-*]/.test(b)), true);
+    const bullets = P.parseBulletSummary(fixture("analyze"));
+    check("analyze: 3 bullets", bullets.length, 3);
+    check("analyze: bullet markers stripped", bullets.every(b => !/^[•\-*]/.test(b)), true);
 
-  const radar = P.radarFindingsFromText(fixture("radar"));
-  check("radar (schema step): findings parse", Array.isArray(radar) && radar.length > 0, true);
-  check("radar (schema step): at most 4", radar.length <= 4, true);
+    if (fs.existsSync(path.join(FIXTURE_ROOT, fixtureModel, "radar.txt"))) {
+      // v5.4 radar shape (superseded by structural-risk.json; still a parseModelJson case).
+      const radar = P.radarFindingsFromText(fixture("radar"));
+      check("radar (v5.4 schema step): findings parse", Array.isArray(radar) && radar.length > 0, true);
+      check("radar (v5.4 schema step): at most 4", radar.length <= 4, true);
+    }
 
-  // The grounded step-1 prompt must ask for notes, never JSON: asked for a raw JSON array,
-  // gemini-3.5-flash-lite skipped Google Search in 11 of 15 runs (Dec 12, 2026).
-  const radarSrc = fs.readFileSync(path.join(__dirname, "../app/api/structural-risk-radar/route.ts"), "utf8");
-  const step1 = (radarSrc.match(/const prompt = `([\s\S]*?)`\n/) || [])[1] || "";
-  check("radar step 1 prompt found", step1.length > 0, true);
-  check("radar step 1 asks to search first", /Search before answering/.test(step1), true);
-  check("radar step 1 does not ask for JSON", /\bJSON\b|raw JSON|backticks/i.test(step1), false);
+    // The grounded step-1 prompt must ask for notes, never JSON: asked for a raw JSON array,
+    // gemini-3.5-flash-lite skipped Google Search in 11 of 15 runs (Dec 12, 2026).
+    const radarSrc = fs.readFileSync(path.join(__dirname, "../app/api/structural-risk-radar/route.ts"), "utf8");
+    const step1 = (radarSrc.match(/const prompt = `([\s\S]*?)`\n/) || [])[1] || "";
+    check("radar step 1 prompt found", step1.length > 0, true);
+    check("radar step 1 asks to search first", /Search before answering/.test(step1), true);
+    check("radar step 1 does not ask for JSON", /\bJSON\b|raw JSON|backticks/i.test(step1), false);
 
-  // ScenarioPlanner streams raw text and turns "1. TITLE" lines into headings. Same
-  // regex as components/ScenarioPlanner.tsx HEADING_RE (kept in step by hand).
-  const HEADING_RE = /^\d\.\s+[A-Z][A-Z0-9 ,/&()'-]+(\(.*\))?:?$/;
-  const headings = fixture("scenario").split("\n").map(l => l.replace(/\*\*/g, "").replace(/^#+\s*/, "").trim()).filter(l => HEADING_RE.test(l));
-  check("scenario: the 5 section headings, in order", headings.map(h => h.split(" ")[0]), ["1.", "2.", "3.", "4.", "5."]);
+    // ScenarioPlanner streams raw text and turns "1. TITLE" lines into headings. Same
+    // regex as components/ScenarioPlanner.tsx HEADING_RE (kept in step by hand).
+    const HEADING_RE = /^\d\.\s+[A-Z][A-Z0-9 ,/&()'-]+(\(.*\))?:?$/;
+    const headings = fixture("scenario").split("\n").map(l => l.replace(/\*\*/g, "").replace(/^#+\s*/, "").trim()).filter(l => HEADING_RE.test(l));
+    check("scenario: the 5 section headings, in order", headings.map(h => h.split(" ")[0]), ["1.", "2.", "3.", "4.", "5."]);
+  }
 
   console.log("-- parseModelJson shapes --");
   check("bare JSON", P.parseModelJson('{"a":1}'), { a: 1 });

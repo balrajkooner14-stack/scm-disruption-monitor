@@ -1,0 +1,74 @@
+{
+  "curated": [
+    {
+      "id": "nitto-boseki-glass-fiber",
+      "applies": false,
+      "affects": [],
+      "severity": "Watch",
+      "severityReason": "The company does not rely on advanced AI server PCB substrates requiring T-glass or NER-glass."
+    }
+  ],
+  "findings": [
+    {
+      "name": "China Lithium Battery Cell Production Concentration",
+      "riskType": "Capacity Concentration",
+      "description": "China accounted for more than 80% of global lithium-ion battery cell production capacity in 2025/2026, while controlling over 85% of cathode active-material production and more than 90% of anode active-material production.",
+      "affects": [
+        {
+          "supplier": "Hanul Power Cells",
+          "category": "Lithium battery cells",
+          "reason": "Hanul Power Cells supplies lithium battery cells, exposing the Backup Battery Pack to heavy regional manufacturing concentration and restricted non-China cell allocation risks."
+        }
+      ],
+      "severity": "Elevated",
+      "severityReason": "Lithium battery cells account for 20% of spend and drive the Backup Battery Pack product."
+    },
+    {
+      "name": "Mature-Node Microcontroller (MCU) Allocation and Lead Times",
+      "riskType": "Capacity Concentration",
+      "description": "Mature nodes from 28nm to 90nm where standard microcontrollers are produced are experiencing severe constraints, pushing average lead times to nearly 27 weeks.",
+      "affects": [
+        {
+          "supplier": "Kaohsiung Precision Semiconductor",
+          "category": "Microcontrollers",
+          "reason": "Kaohsiung Precision Semiconductor supplies microcontrollers for the Smart Thermostat T2, leaving factory lines vulnerable to extended lead times and allocation constraints."
+        }
+      ],
+      "severity": "Critical",
+      "severityReason": "Microcontrollers represent the single largest spend category at 30% and are the main supplier for the Smart Thermostat T2."
+    },
+    {
+      "name": "Global PCB Fabrication and Upstream Laminate/Glass Fabric Concentration",
+      "riskType": "Single-Source Material",
+      "description": "Asia produces over 90% of the world's printed circuit boards, and upstream inputs face severe single-source bottlenecks in glass fabric and copper foils.",
+      "affects": [
+        {
+          "supplier": "Shenzhen Brightway Assembly",
+          "category": "PCB and contract assembly",
+          "reason": "Shenzhen Brightway Assembly provides PCB and contract assembly for the Wireless Sensor Hub, exposing production to foundational board and raw material bottlenecks."
+        }
+      ],
+      "severity": "Critical",
+      "severityReason": "Shenzhen Brightway Assembly represents 25% of company spend and drives the Wireless Sensor Hub."
+    },
+    {
+      "name": "Panama Canal Draft Limits and Latin America-to-US Trade Lane Restrictions",
+      "riskType": "Chokepoint",
+      "description": "Recurring water-level and draft restrictions at the Panama Canal create schedule unreliability and transit delays for trade lanes moving from Latin America to the US.",
+      "affects": [
+        {
+          "supplier": "Monterrey Wire & Harness",
+          "category": "Wire harnesses",
+          "reason": "Monterrey Wire & Harness ships heavy finished goods from Mexico to the US, subjecting the supply chain to maritime transit delays."
+        },
+        {
+          "supplier": "Saigon Polymer Works",
+          "category": "Plastic enclosures",
+          "reason": "Saigon Polymer Works supplies plastic enclosures for the Outdoor Control Box, which may rely on affected Latin America-to-US trade lanes."
+        }
+      ],
+      "severity": "Watch",
+      "severityReason": "These suppliers represent a smaller combined 25% of spend and maritime delays carry lower immediate operational impact than component allocations."
+    }
+  ]
+}

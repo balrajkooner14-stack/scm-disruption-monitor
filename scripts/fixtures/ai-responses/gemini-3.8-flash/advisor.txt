@@ -1,0 +1,38 @@
+[
+  {
+    "id": "rec_1",
+    "priority": "CRITICAL",
+    "title": "Secure Air Freight for Pending Microcontroller Shipments",
+    "problem": "Kaohsiung port terminal closures halt maritime shipments from Kaohsiung Precision Semiconductor, threatening Smart Thermostat T2 stock which is already below reorder point at 21 days on hand with a 42-day lead time.",
+    "action": "Coordinate immediately with Kaohsiung Precision Semiconductor to divert critical microcontroller batches from ocean freight to air freight via Taoyuan International Airport. Prioritize allocation for Smart Thermostat T2 assembly lines to avoid complete production line starvation. Confirm forwarder space within the next 24 hours.",
+    "impact": "Acting quickly bridges the 21-day inventory gap before stockout occurs; failure to act will halt T2 production within three weeks and extend fulfillment backlogs past the 42-day lead time.",
+    "timeframe": "Act within 24 hours",
+    "affectedSuppliers": ["Kaohsiung Precision Semiconductor"],
+    "confidenceLevel": "High",
+    "relatedEventTitles": ["Typhoon forces closure of Kaohsiung port terminals for 48 hours"]
+  },
+  {
+    "id": "rec_2",
+    "priority": "HIGH",
+    "title": "Expedite Hanul Power Cells Battery Cell Orders",
+    "problem": "Backup Battery Pack inventory sits at 16 days on hand against a 25-day reorder point, making it highly vulnerable to compounding regional freight disruptions caused by the typhoon in East Asia.",
+    "action": "Issue an expedited purchase order to Hanul Power Cells to compress their standard 35-day lead time via split-shipment air logistics. Instruct Shenzhen Brightway Assembly to reserve assembly capacity specifically for incoming cells to fast-track finished goods.",
+    "impact": "Expediting replenishes critical safety stock before current supply runs out in 16 days; inaction guarantees line stoppage and unfulfilled customer battery orders.",
+    "timeframe": "Act within 48 hours",
+    "affectedSuppliers": ["Hanul Power Cells", "Shenzhen Brightway Assembly"],
+    "confidenceLevel": "High",
+    "relatedEventTitles": ["Typhoon forces closure of Kaohsiung port terminals for 48 hours"]
+  },
+  {
+    "id": "rec_3",
+    "priority": "MEDIUM",
+    "title": "Reallocate Shenzhen Assembly Capacity Toward Resilient Products",
+    "problem": "Shenzhen Brightway Assembly relies on microcontrollers from Taiwan that face maritime delays, jeopardizing planned assembly runs for the Smart Thermostat T2.",
+    "action": "Temporarily rebalance Shenzhen Brightway Assembly schedules toward products with sufficient component buffers, such as the Outdoor Control Box (48 days on hand) or subassemblies using Saigon Polymer Works enclosures. Adjust purchase orders and labor shifts with Shenzhen management until Taiwan port operations normalize.",
+    "impact": "Maximizes contract assembly utilization and factory throughput without incurring idle line penalties, whereas failing to adjust will incur downtime costs and stranded in-process inventory.",
+    "timeframe": "Act within 3 to 5 days",
+    "affectedSuppliers": ["Shenzhen Brightway Assembly", "Kaohsiung Precision Semiconductor", "Saigon Polymer Works"],
+    "confidenceLevel": "Medium",
+    "relatedEventTitles": ["Typhoon forces closure of Kaohsiung port terminals for 48 hours"]
+  }
+]

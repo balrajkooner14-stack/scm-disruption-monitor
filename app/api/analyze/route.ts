@@ -64,6 +64,7 @@ ${headlines.join("\n")}`
     }
 
     const { result: responseText, isStale } = await callGeminiWithRetry({
+      tier: "fast",
       cacheKey,
       cacheDurationMs: 15 * 60 * 1000,
       staleCacheDurationMs: 60 * 60 * 1000,

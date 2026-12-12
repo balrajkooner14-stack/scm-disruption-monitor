@@ -89,6 +89,7 @@ current, say so plainly. Do not invent risks.`
 
     // Step 1: search. Only trusted for facts + citations.
     const { result: text, sources, isStale } = await callGeminiWithRetry({
+      tier: "fast",
       cacheKey,
       cacheDurationMs: 24 * 60 * 60 * 1000,
       staleCacheDurationMs: 7 * 24 * 60 * 60 * 1000,
@@ -114,6 +115,7 @@ current, say so plainly. Do not invent risks.`
       // curated candidates and structures the notes, each tied to named suppliers.
       const structuringPrompt = buildStructuringPrompt(profile, candidates, hasSources ? text : null)
       const structured = await callGeminiWithRetry({
+        tier: "smart",
         cacheKey: userCacheKey(gate.userId, `radar-structured-${contentHash(structuringPrompt)}`),
         cacheDurationMs: 24 * 60 * 60 * 1000,
         staleCacheDurationMs: 7 * 24 * 60 * 60 * 1000,

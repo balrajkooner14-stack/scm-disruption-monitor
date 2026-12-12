@@ -1,0 +1,79 @@
+{
+  "curated": [
+    {
+      "id": "nitto-boseki-glass-fiber",
+      "applies": false,
+      "affects": [],
+      "severity": "Watch",
+      "severityReason": "The company produces consumer and outdoor electronics rather than AI servers that require specialized low-loss fiberglass cloth."
+    }
+  ],
+  "findings": [
+    {
+      "name": "Ajinomoto Build-up Film (ABF) Supply Monopoly",
+      "riskType": "Single-Source Material",
+      "description": "Ajinomoto controls over 95% of the global market for ABF dielectric insulating film, running at 100% capacity with 20-30 week lead times and 30% price increases impacting advanced IC packaging.",
+      "affects": [
+        {
+          "supplier": "Kaohsiung Precision Semiconductor",
+          "category": "Microcontrollers",
+          "reason": "Microcontrollers depend on ABF-based substrates to package silicon dice, exposing production to severe packaging halts if allotments tighten."
+        },
+        {
+          "supplier": "Shenzhen Brightway Assembly",
+          "category": "PCB and contract assembly",
+          "reason": "Contract assembly of complex boards requires advanced ICs that rely on ABF substrates, leading to assembly line halts if sub-components are delayed."
+        }
+      ],
+      "severity": "Critical",
+      "severityReason": "Affects 55% of total spend across the company's two primary suppliers and core product lines including the Smart Thermostat T2 and Wireless Sensor Hub."
+    },
+    {
+      "name": "Battery-Grade Spherical and Anode Graphite Refining Dominance",
+      "riskType": "Single-Source Material",
+      "description": "China refines 91% to 99% of global battery-grade spherical graphite and artificial graphite anode materials, creating a single-point-of-failure under active export licensing controls.",
+      "affects": [
+        {
+          "supplier": "Hanul Power Cells",
+          "category": "Lithium battery cells",
+          "reason": "Lithium battery cell production fundamentally requires refined spherical graphite anodes predominantly processed and export-controlled in China."
+        }
+      ],
+      "severity": "Elevated",
+      "severityReason": "Hanul Power Cells represents 20% of the company's spend and is the sole supplier for the Backup Battery Pack."
+    },
+    {
+      "name": "Pure-Play Advanced Foundry Concentration in Taiwan (TSMC)",
+      "riskType": "Capacity Concentration",
+      "description": "TSMC commands 65%-72% of foundry market share with over 80% of its fabrication footprint concentrated in Taiwan, driving extreme geographic vulnerability for fabless chip vendors.",
+      "affects": [
+        {
+          "supplier": "Kaohsiung Precision Semiconductor",
+          "category": "Microcontrollers",
+          "reason": "As a Taiwan-based semiconductor supplier, its microcontroller fabrication and packaging rely on the concentrated local Taiwanese foundry ecosystem."
+        },
+        {
+          "supplier": "Shenzhen Brightway Assembly",
+          "category": "PCB and contract assembly",
+          "reason": "Its PCB assembly operations depend on embedded microcontrollers and ICs fabricated primarily on Taiwanese foundry lines."
+        }
+      ],
+      "severity": "Critical",
+      "severityReason": "Directly impacts the company's top two suppliers accounting for 55% of spend and the Smart Thermostat T2 product line."
+    },
+    {
+      "name": "Mexican Nearshoring Infrastructure & Single-Tier Wire Harness Bottlenecks",
+      "riskType": "Chokepoint",
+      "description": "Mexican wire harness production is vulnerable to upstream concentration, with over 70%-75% of purchasing dependent on concentrated North American drawn copper rod and terminal stock.",
+      "affects": [
+        {
+          "supplier": "Monterrey Wire & Harness",
+          "category": "Wire harnesses",
+          "reason": "Mexican harness operations are chronically vulnerable to upstream drawn copper rod shortages and connector inventory lockups."
+        }
+      ],
+      "severity": "Watch",
+      "severityReason": "Monterrey Wire & Harness accounts for only 10% of total company spend and is not the sole named lead for a core finished product."
+    }
+  ]
+}
