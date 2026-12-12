@@ -91,7 +91,7 @@ systematic trading and financial markets background.
   /api/import-profile/route.ts    → Gemini interprets uploaded file data, maps columns to profile schema (5min cache)
   /api/sanctions-check/route.ts   → OFAC SDN CSV screening against supplier names, 24hr cache (v4.0)
   /api/tariff-lookup/route.ts     → USITC HTS REST API duty rate lookup by HS code, 24hr per-code cache (v4.0)
-  /api/structural-risk-radar/route.ts → Gemini + Google Search grounding (v4.4), scoped to the profile's actual
+  /api/structural-risk-radar/route.ts → Feeds the merged Structural risk section (v5.5, see below). Gemini + Google Search grounding (v4.4), scoped to the profile's actual
                                     supplier categories/raw materials/trade lanes. 24hr fresh / 7-day stale cache
                                     keyed by profile.updatedAt + sorted category list. Returns findings (name,
                                     riskType, description, relevanceToProfile) + real grounding source citations
@@ -196,21 +196,13 @@ systematic trading and financial markets background.
                                     filtering happens in the component (contractsWithinWindow alone also matches
                                     already-expired contracts). Dormant until ~Jan 2028 given current data.
                                     Rendered last on the Overview tab.
-  StructuralRiskCard.tsx          → Static long-term structural risk reference (v4.2) — chokepoints, single-source
-                                    materials, capacity concentration. Mirrors LaborCalendarCard's sourced/dated
-                                    provenance pattern; groups by severity (Critical/Elevated expanded, Watch
-                                    collapsed) instead of a date window. Curated list only — the AI Risk Radar it
-                                    used to host was split into AIRiskRadarCard.tsx (v4.7). Returns null when
-                                    relevantStructuralRisks(profile) is empty (gate restored in v4.7; it had only
-                                    rendered with zero matches so the radar had somewhere to live). Rendered on the
-                                    Overview tab below AIRiskRadarCard.
-  AIRiskRadarCard.tsx             → Self-fetching AI Risk Radar card (v4.7, split out of StructuralRiskCard where it
-                                    shipped in v4.4 as a sub-section). Calls /api/structural-risk-radar and renders
-                                    real Gemini + Google Search grounding findings with amber "AI-sourced ·
-                                    unverified" treatment and actual citation links pulled from the API's
-                                    groundingMetadata (not model-generated URLs). Renders for any profile with at
-                                    least one supplier, independent of whether any curated structural risk matches.
-                                    Rendered on the Overview tab directly below the map + feed grid.
+  StructuralRiskCard.tsx          → "Structural risk" (v5.5): ONE section merging the curated list and the AI risk radar
+                                    (AIRiskRadarCard.tsx deleted). Self-fetches /api/structural-risk-radar; renders
+                                    verified reference items first ("Verified reference · checked <date>" + source link),
+                                    then AI-sourced ("AI-SOURCED" chip, "AI-sourced · unverified" footer with grounding
+                                    citations). Each card: severity (relevance to this company) + reason, "Affects
+                                    <supplier> (<category>): why" lines. Nothing qualifies → renders nothing. Rendered on
+                                    Overview below the map + feed grid.
   TariffRateBadge.tsx             → Self-fetching HTS duty rate badge (v4.0) shown on product cards with hsCode set
 
 /lib
@@ -589,6 +581,26 @@ Merged as PR #4 (Dec 12, 2026). Owner-authorized edits: lib/gemini.ts and app/ap
   gemini-3.5-flash-lite/, captured Dec 12, 2026 with each route's own format instructions and a sample company)
   through the routes' parsers, plus edge cases and the model/thinking settings. If GEMINI_MODEL changes, capture
   new fixtures the same way.
+
+## Structural risk section (v5.5)
+Branch feat/structural-risk-section. Owner-authorized edits: lib/structuralRisk.ts, components/StructuralRiskCard.tsx,
+the radar component (AIRiskRadarCard.tsx, deleted), lib/gemini.ts (unchanged in the end), app/api/structural-risk-radar.
+Also: two lines in components/DashboardClient.tsx (stop rendering the deleted card).
+- Curated STRUCTURAL_RISKS are CANDIDATES: relevantStructuralRisks() (keyword/trade-lane match) is only a first filter.
+  The radar's existing structuring call (step 2) judges each candidate against the suppliers (name, country, category,
+  share) and products; a curated item is shown only if the model says it applies AND names a real supplier with a
+  one-sentence reason. Its severity is the model's relevance rating; the curated severity field still drives
+  simulateDisruptionRisk in lib/supplyChainGraph.ts.
+- Supplier check (lib/structuralRisk.ts checkAffects, in code after parsing): every "affects" line must name a supplier
+  in the profile AND that supplier's own category; one bad line drops the whole item. Route logs counts only:
+  "[AI] route=structural-risk-radar supplier check: curated kept=N hidden=N, ai kept=N dropped=N".
+- Severity everywhere in the section = relevance to this company (share of spend, dependent products), with a reason.
+- Calls: unchanged two-step (search notes → one structuring call with STRUCTURAL_RISK_SCHEMA), 24h per-user caches.
+  Step 2 now also runs with no grounding sources when there are curated candidates (AI findings are then forced empty).
+- Response shape: { items: StructuralRiskItem[], sources, generatedAt, isStale } (was findings[]).
+- Tests: scripts/verify-structural-risk.js (offline) + scripts/fixtures/profiles/northgate.json (the Northgate test
+  account's profile). Real runs Dec 12, 2026 on Northgate: Nittobo hidden 4/4, no supplier/category pair outside the
+  profile shown; positive control (Taiwan semis / Japan glass cloth / Korea DRAM profile): all 3 curated kept 2/2.
 
 ## Onboarding and auth (v5.1)
 Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in onboarding-reference/).
@@ -2120,6 +2132,20 @@ v5.4 — Gemini model setting (Dec 12, 2026). PR #4, branch fix/gemini-model. Th
   for all 5 profiles. Grounded calls now log "[Gemini] grounding model=… queries=N chunks=N sources=N metadata=yes|no
   finish=… textLen=N" (counts only). If grounding is unavailable, the card correctly stays empty rather than showing
   unsourced findings — do not remove that guard.
+- v5.5 Structural risk section: owner tested the Preview on Northgate (Dec 12, 2026): 3 items, each tied to the correct
+  supplier and product, Nittobo hidden; log "supplier check: curated kept=0 hidden=1, ai kept=3 dropped=0". Owner approved
+  the DashboardClient.tsx edit and curated items depending on the AI call. FOLLOW-UPS (not done):
+  (1) Severity inflation: all 3 Northgate items came back Critical. Tighten the rule in buildStructuringPrompt (and
+      enforce it in code in buildStructuralRiskItems, since the model inflates): Critical only when the affected
+      supplier's share is >= 25% AND a product depending on it is at or below its reorder point (use currentDaysOnHand,
+      not the stored inventoryDaysOnHand); otherwise Elevated or Watch.
+  (2) Wording: items said "sole supplier" when the profile only records a primary supplier (primarySupplierId; a
+      backupSupplierId may exist). The prompt should say "primary supplier" and forbid "sole"/"only" unless no backup
+      exists.
+  (3) The curated Taiwan/TSMC item never becomes a candidate for a "Microcontrollers" supplier: the keyword filter
+      (relevantStructuralRisks, word-token overlap) misses it. Add related terms (microcontrollers, MCUs, ICs) to its
+      affectedCategories. Note the item is about sub-7nm logic and most MCUs are mature-node, so the structuring call's
+      judgment then decides whether it applies; check on Northgate that it is not shown by keyword alone.
 - NEXT SESSION FIRST: owner re-tests email-code sign-up on production with a never-used email (ideally through
   onboarding to First light). Then verify in Supabase: new auth.users row, last_sign_in_at set, profiles row with
   onboarding.completedAt. That also covers the never-browser-tested signed-in onboarding save. Then push this
