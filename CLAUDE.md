@@ -2112,12 +2112,14 @@ v5.4 — Gemini model setting (Dec 12, 2026). PR #4, branch fix/gemini-model. Th
 - v5.3 RESOLVED (live, migration applied Dec 7 UTC): service-role only. Old note: the ai_usage_reserve() SQL function is callable by any signed-in user directly (only an anon key exists),
   so a user could pass their own limits; the hard ceilings in the function cap the damage (500/day per user).
   Adding SUPABASE_SERVICE_ROLE_KEY and revoking authenticated execute would close it.
-- v5.4 FOLLOW-UP: on the Preview the risk radar logged "[AI] route=structural-risk-radar no grounding sources,
-  returning no findings", so the card showed no findings. Check whether Google Search grounding works for the new
-  Google project (Gemini API → grounding with Google Search enabled / billed on that project, and whether the
-  Vercel key is the same one as .env.local). Note: from a dev machine on Dec 12 with the .env.local key, the same
-  step-1 radar call returned 8-11 grounding chunks on 4 of 4 runs, so the code path itself can ground. If grounding
-  is unavailable, the card correctly stays empty rather than showing unsourced findings — do not remove that guard.
+- v5.4 FOLLOW-UP, cause found (Dec 12, 2026; fix on branch fix/radar-grounding): the radar's empty Preview was NOT a
+  key, billing or Vercel issue (Vercel key ends in the same 4 characters as .env.local). The step-1 prompt asked for a raw
+  JSON array, and gemini-3.5-flash-lite then usually skipped Google Search and answered from memory: grounded in 4 of
+  15 local runs across 5 sample profiles (the earlier "4 of 4" used profiles that happened to search). A research-notes
+  prompt ("Search before answering", no JSON) grounded 30 of 30, and the full chain gave 3-9 sources and 3-4 findings
+  for all 5 profiles. Grounded calls now log "[Gemini] grounding model=… queries=N chunks=N sources=N metadata=yes|no
+  finish=… textLen=N" (counts only). If grounding is unavailable, the card correctly stays empty rather than showing
+  unsourced findings — do not remove that guard.
 - NEXT SESSION FIRST: owner re-tests email-code sign-up on production with a never-used email (ideally through
   onboarding to First light). Then verify in Supabase: new auth.users row, last_sign_in_at set, profiles row with
   onboarding.completedAt. That also covers the never-browser-tested signed-in onboarding save. Then push this
