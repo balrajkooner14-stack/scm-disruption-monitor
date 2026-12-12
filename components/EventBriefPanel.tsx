@@ -101,7 +101,7 @@ export default function EventBriefPanel({
         <p className="text-sm leading-relaxed text-ink">{brief.recommendation}</p>
       </div>
 
-      <p className="text-xs text-ink-3">Google Gemini 2.5 Flash · verify before acting</p>
+      <p className="text-xs text-ink-3">AI-generated · verify before acting</p>
     </div>
   )
 }

@@ -322,7 +322,7 @@ export default function AIChatPanel({ events }: AIChatPanelProps) {
           </button>
         </form>
         <p className={`${ui.help} mt-1.5 text-center`}>
-          Google Gemini 2.5 Flash · {events.length} live events as context · press / to open
+          AI-generated · {events.length} live events as context · press / to open
         </p>
       </div>
     </div>

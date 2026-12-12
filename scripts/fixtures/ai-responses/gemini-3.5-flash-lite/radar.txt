@@ -1,0 +1,26 @@
+[
+  {
+    "name": "Extreme Ultraviolet (EUV) Lithography Systems",
+    "riskType": "Chokepoint",
+    "description": "Commercial manufacturing of leading-edge logic chips at scale relies entirely on EUV systems produced exclusively by a single vendor in the Netherlands, presenting an unroutable system dependency.",
+    "relevanceToProfile": "Directly impacts the procurement and availability of advanced semiconductors required for high-performance electronics and computing modules."
+  },
+  {
+    "name": "Leading-Edge Foundry Capacity Concentration",
+    "riskType": "Capacity Concentration",
+    "description": "Over 60% of global foundry capacity and the vast majority of sub-7nm production are concentrated within a single geographic region exposed to acute regional operational vulnerabilities.",
+    "relevanceToProfile": "Creates structural exposure for semiconductor inputs, meaning any major localized disruption instantly impacts downstream manufacturing pipelines."
+  },
+  {
+    "name": "Specialty Laminates and High-Performance Resins",
+    "riskType": "Single-Source Material",
+    "description": "The fabrication of complex printed circuit boards depends heavily on specialized high-frequency, low-loss laminates controlled by a limited number of chemical and material mills constrained by strict environmental regulations.",
+    "relevanceToProfile": "Directly threatens PCB assembly timelines and baseline component reliability, where unmapped single-source material mills can stall complete board production."
+  },
+  {
+    "name": "Gallium and Germanium Refining",
+    "riskType": "Single-Source Material",
+    "description": "Global processing and refining capacity for critical semiconductor minor metals like gallium and germanium are heavily concentrated under Chinese refiners, providing minimal alternative supply options at scale.",
+    "relevanceToProfile": "Undermines upstream material security for semiconductor chip manufacturing and compound semiconductor device production."
+  }
+]

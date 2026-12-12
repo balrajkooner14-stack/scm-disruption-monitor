@@ -1,7 +1,46 @@
-import { GoogleGenAI } from "@google/genai"
+import { GoogleGenAI, ThinkingLevel, type Schema, type ThinkingConfig } from "@google/genai"
 import { isAiLimitError } from "@/lib/aiLimits"
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! })
+
+/**
+ * The one place the Gemini model is chosen. Every route, streaming or not, uses this.
+ * Set GEMINI_MODEL in Vercel to switch models without a code change.
+ */
+export const GEMINI_MODEL: string = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite"
+
+/**
+ * Thinking kept to a minimum on every call (latency; chat/scenario have a 30s budget).
+ * Gemini 2.x turns thinking off with thinkingBudget: 0. Gemini 3+ rejects that with
+ * 400 INVALID_ARGUMENT (checked Dec 12, 2026 against gemini-3.5-flash-lite) and takes
+ * thinkingLevel instead; MINIMAL is the closest equivalent.
+ */
+export function geminiThinkingConfig(model: string = GEMINI_MODEL): ThinkingConfig {
+  return /^gemini-2\./.test(model)
+    ? { thinkingBudget: 0 }
+    : { thinkingLevel: ThinkingLevel.MINIMAL }
+}
+
+/**
+ * True when no usable GEMINI_API_KEY is set. Logs the real reason server-side; the
+ * route then answers with customer-safe copy that never mentions keys or providers.
+ */
+export function geminiKeyMissing(route: string): boolean {
+  const key = process.env.GEMINI_API_KEY
+  if (key && key !== "your_gemini_api_key_here") return false
+  console.error(`[AI] route=${route} GEMINI_API_KEY is not set, AI unavailable`)
+  return true
+}
+
+/** Customer-safe error text for every AI route. No provider names, no keys. */
+export const AI_UNAVAILABLE_MESSAGE = "AI analysis is temporarily unavailable."
+
+/** One server log line with the provider's real reason (status + message). */
+export function logGeminiError(where: string, error: unknown): void {
+  const e = (typeof error === "object" && error !== null ? error : {}) as { status?: unknown; message?: unknown }
+  const message = typeof e.message === "string" ? e.message : String(error)
+  console.error(`[Gemini] ${where} model=${GEMINI_MODEL} status=${e.status ?? "-"}: ${message.slice(0, 500)}`)
+}
 
 export interface GroundingSource {
   title: string
@@ -31,11 +70,9 @@ export interface AiUsageHooks {
 }
 
 export interface GeminiCallOptions {
-  model?: string
   cacheKey: string
   cacheDurationMs: number
   staleCacheDurationMs?: number
-  thinkingBudget?: number
   maxRetries?: number
   prompt: string
   /**
@@ -48,6 +85,13 @@ export interface GeminiCallOptions {
    * instructions only, never a schema/function-calling tool.
    */
   enableGoogleSearch?: boolean
+  /**
+   * Forces a JSON answer in this shape (responseMimeType application/json + responseSchema).
+   * Do not combine with enableGoogleSearch: on gemini-3.5-flash-lite a schema made the model
+   * skip searching entirely (0 search queries in 3 of 3 runs, Dec 12, 2026), so the
+   * structural risk radar searches first and applies the schema in a second call.
+   */
+  responseSchema?: Schema
   /** Per-user limits + logging. Cache hits and in-flight joins never call reserve(). */
   usage?: AiUsageHooks
 }
@@ -69,14 +113,13 @@ export async function callGeminiWithRetry(
   options: GeminiCallOptions
 ): Promise<{ result: string; sources: GroundingSource[]; fromCache: boolean; isStale: boolean }> {
   const {
-    model = "gemini-2.5-flash",
     cacheKey,
     cacheDurationMs,
     staleCacheDurationMs = cacheDurationMs * 2,
-    thinkingBudget = 0,
     maxRetries = 3,
     prompt,
     enableGoogleSearch = false,
+    responseSchema,
     usage,
   } = options
 
@@ -108,7 +151,7 @@ export async function callGeminiWithRetry(
       await usage.reserve()
       usage.log("model_call")
     }
-    return modelCaller(ai, model, prompt, thinkingBudget, maxRetries, cacheKey, enableGoogleSearch)
+    return modelCaller(ai, GEMINI_MODEL, prompt, maxRetries, cacheKey, enableGoogleSearch, responseSchema)
   })()
 
   inFlightRequests.set(cacheKey, requestPromise)
@@ -146,10 +189,10 @@ async function makeGeminiCallWithRetry(
   aiClient: GoogleGenAI,
   model: string,
   prompt: string,
-  thinkingBudget: number,
   maxRetries: number,
   cacheKey: string,
-  enableGoogleSearch: boolean
+  enableGoogleSearch: boolean,
+  responseSchema?: Schema
 ): Promise<{ result: string; sources: GroundingSource[] }> {
   let lastError: Error | null = null
 
@@ -159,8 +202,9 @@ async function makeGeminiCallWithRetry(
         model,
         contents: prompt,
         config: {
-          thinkingConfig: { thinkingBudget },
+          thinkingConfig: geminiThinkingConfig(model),
           ...(enableGoogleSearch ? { tools: [{ googleSearch: {} }] } : {}),
+          ...(responseSchema ? { responseMimeType: "application/json", responseSchema } : {}),
         },
       })
 
@@ -186,10 +230,7 @@ async function makeGeminiCallWithRetry(
         continue
       }
 
-      console.error(
-        `[Gemini] Error on ${cacheKey} attempt ${attempt + 1}:`,
-        (error as Error)?.message
-      )
+      logGeminiError(`generateContent attempt ${attempt + 1}/${maxRetries}`, error)
       break
     }
   }

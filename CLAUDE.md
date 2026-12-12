@@ -28,7 +28,8 @@ systematic trading and financial markets background.
 - Fonts: Newsreader (serif headings/numbers) + Public Sans (UI) via next/font/google
 - Map: react-simple-maps (world heatmap)
 - News API: GDELT DOC 2.0 — https://api.gdeltproject.org/api/v2/doc/doc (FREE, no key)
-- AI summary: Google Gemini API — model: gemini-2.5-flash — env var: GEMINI_API_KEY
+- AI summary: Google Gemini API — model: GEMINI_MODEL env var, default gemini-3.5-flash-lite (lib/gemini.ts, the
+  only place a model is chosen) — key env var: GEMINI_API_KEY
 - AI SDK: @google/genai (NOT the deprecated @google/generative-ai)
 - Commodity data: Yahoo Finance futures API (FREE, no key) — CL=F, NG=F, HG=F, ZW=F
 - PDF export: jsPDF v4 (client-side, browser-only)
@@ -36,7 +37,9 @@ systematic trading and financial markets background.
 - Hosting: Vercel Hobby (free tier)
 
 ## Environment variables
-- GEMINI_API_KEY — Google Gemini AI (billing enabled, no daily limit)
+- GEMINI_API_KEY — Google Gemini AI. Replaced Dec 12, 2026 with a key on a new Google project, which cannot use
+  gemini-2.5-flash (404 "no longer available to new users")
+- GEMINI_MODEL — optional, default gemini-3.5-flash-lite (v5.4)
 - NEXT_PUBLIC_SUPABASE_URL — https://zekhnneilcploogfudsp.supabase.co
 - NEXT_PUBLIC_SUPABASE_ANON_KEY — anon public key (safe for client-side)
 
@@ -350,6 +353,8 @@ systematic trading and financial markets background.
   supabase.ts                     → createClient() — browser Supabase client (createBrowserClient, safe fallback during build)
   supabase-admin.ts               → createAdminClient(): server-only service-role client for ai_usage_reserve (v5.3)
   aiCacheKeys.ts                  → userCacheKey(userId, key), contentHash(text) for Gemini cache keys (v5.3)
+  aiParse.ts                      → parseModelJson() (fences, prose-wrapped JSON), parseBulletSummary(), RadarFinding +
+                                    validRadarFindings()/radarFindingsFromText(). Every AI route parses through it (v5.4)
   loginHeadlines.ts               → selectLoginHeadlines(), cleanHeadline(), relativeTime() for the login panel (v5.3)
   supabase-server.ts              → createServerSupabaseClient() — server component client (createServerClient + CookieOptions)
   parseImportFile.ts              → Client-side file parser: parseFile() for CSV (papaparse) and Excel (xlsx),
@@ -555,6 +560,30 @@ Plan: docs/superpowers/plans/2026-12-06-ai-usage-hardening.md.
   and " - Source" suffixes and GDELT spacing; NOAA → "Tornado Warning" + "City, ST". Tiles: headline, place · time
   (time after mount). None qualify → no tiles and no closing line. Copy: "Which of these touch your suppliers?
   Foreglow tells you." Known borderline: sanctions headlines about politics pass as "trade".
+
+## Gemini model setting (v5.4)
+Branch fix/gemini-model. Owner-authorized edits: lib/gemini.ts and app/api/** for this batch.
+- GEMINI_MODEL (lib/gemini.ts) = process.env.GEMINI_MODEL or "gemini-3.5-flash-lite". No other file names a model;
+  chat and scenario import it for their streaming calls.
+- geminiThinkingConfig(model): Gemini 2.x → { thinkingBudget: 0 }; anything else → { thinkingLevel: MINIMAL }.
+  Gemini 3.5 Flash-Lite answers thinkingBudget: 0 with 400 INVALID_ARGUMENT (checked Dec 12, 2026).
+- Customer-facing errors: AI_UNAVAILABLE_MESSAGE ("AI analysis is temporarily unavailable.") from every route;
+  the brief banner reads "AI analysis is temporarily unavailable. Your events and numbers are still up to date."
+  No UI copy mentions keys or the provider's console. Real reasons are logged: geminiKeyMissing(route) →
+  "[AI] route=… GEMINI_API_KEY is not set", logGeminiError → "[Gemini] … model=… status=…: message".
+- Panel captions say "AI-generated · verify before acting" (they said "Google Gemini 2.5 Flash"). The footer, PDF
+  footer, About page and radar card still say Google Gemini, without a version.
+- Structural risk radar is now TWO calls when needed. On 3.5 Flash-Lite, a grounded request asked for JSON came back
+  as markdown prose (2 of 2); JSON mode without a schema used its own keys; JSON mode + responseSchema never searched
+  (0 queries, 3 of 3) and invented unsourced findings. So: step 1 = the unchanged search prompt (facts + citations);
+  if its text is already a valid findings array, use it; else step 2 = no search, responseSchema RADAR_SCHEMA,
+  "use only facts in the notes", cache key userCacheKey(user, radar-structured-<hash of notes>). Step 1 with zero
+  grounding sources → no findings (never unsourced ones). Both steps count against the AI limits.
+- callGeminiWithRetry: options model and thinkingBudget removed; responseSchema added (never combine with search).
+- Tests: scripts/verify-ai-parse.js runs real 3.5 Flash-Lite responses (scripts/fixtures/ai-responses/
+  gemini-3.5-flash-lite/, captured Dec 12, 2026 with each route's own format instructions and a sample company)
+  through the routes' parsers, plus edge cases and the model/thinking settings. If GEMINI_MODEL changes, capture
+  new fixtures the same way.
 
 ## Onboarding and auth (v5.1)
 Spec: docs/superpowers/specs/2026-10-08-onboarding-and-sign-in.md (mockups in onboarding-reference/).

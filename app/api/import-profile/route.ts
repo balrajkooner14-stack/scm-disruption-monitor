@@ -1,4 +1,5 @@
 import { callGeminiWithRetry } from "@/lib/gemini"
+import { parseModelJson } from "@/lib/aiParse"
 import { aiLimitResponse, requireAiUser } from "@/lib/aiGuard"
 import { contentHash, userCacheKey } from "@/lib/aiCacheKeys"
 import { NextRequest, NextResponse } from "next/server"
@@ -253,18 +254,12 @@ Respond ONLY with valid JSON — no markdown, no backticks:
       cacheKey: userCacheKey(gate.userId, `import-${fileName}-${contentHash(extractedData)}`),
       cacheDurationMs: 5 * 60 * 1000,
       staleCacheDurationMs: 10 * 60 * 1000,
-      thinkingBudget: 0,
       maxRetries: 2,
       prompt,
       usage: gate.usage,
     })
 
-    const cleaned = result
-      .replace(/```json\n?/g, "")
-      .replace(/```\n?/g, "")
-      .trim()
-
-    const importResult: ImportResult = JSON.parse(cleaned)
+    const importResult: ImportResult = parseModelJson<ImportResult>(result)
     importResult.unmappedData = importResult.unmappedData ?? []
     return NextResponse.json(importResult)
 

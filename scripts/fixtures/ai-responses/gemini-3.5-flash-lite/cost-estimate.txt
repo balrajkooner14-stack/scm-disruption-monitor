@@ -1,0 +1,11 @@
+{
+  "revenueAtRiskLow": 450000,
+  "revenueAtRiskHigh": 900000,
+  "mitigationCost": 120000,
+  "netRiskReduction": 780000,
+  "mitigationAction": "Shift container handling to Taipei or Taichung port and utilize expedited air freight for critical semiconductor components",
+  "estimatedDurationDays": 21,
+  "confidenceLevel": "Medium",
+  "assumptions": "The strike halts operations at Kaohsiung port for three weeks, alternate Taiwanese ports have available capacity with increased trucking costs, and the 42-day lead time absorbs initial buffer stock.",
+  "urgencyDays": 5
+}

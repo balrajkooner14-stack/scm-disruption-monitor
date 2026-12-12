@@ -153,7 +153,7 @@ export default function CostImpactPanel({
 
       <p className="text-xs text-ink-3">
         Estimate based on {profile?.revenueRange} revenue range ·{" "}
-        {supplier.sharePercent}% supply from {supplier.name} · Google Gemini 2.5 Flash · verify before acting
+        {supplier.sharePercent}% supply from {supplier.name} · AI-generated · verify before acting
       </p>
     </div>
   )

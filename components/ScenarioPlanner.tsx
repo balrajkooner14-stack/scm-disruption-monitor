@@ -380,7 +380,7 @@ export default function ScenarioPlanner({ events, defaultOpen }: ScenarioPlanner
               )}
 
               <p className="text-xs text-ink-3">
-                Google Gemini 2.5 Flash · Based on your company profile and {events.length} live events · verify before acting
+                AI-generated · Based on your company profile and {events.length} live events · verify before acting
               </p>
             </div>
           )}

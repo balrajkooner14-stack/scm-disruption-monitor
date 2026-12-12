@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server"
 import { CompanyProfile } from "@/lib/profile"
 import { ScoredEvent } from "@/lib/scoreEvents"
-import { geminiClient, isRateLimitError } from "@/lib/gemini"
+import { AI_UNAVAILABLE_MESSAGE, GEMINI_MODEL, geminiClient, geminiKeyMissing, geminiThinkingConfig, isRateLimitError, logGeminiError } from "@/lib/gemini"
 import { requireAiUser, reserveStreamingCall } from "@/lib/aiGuard"
 import { buildGraph, findNodesByRegionOrCountry, summarizeDownstreamImpact } from "@/lib/supplyChainGraph"
 import { currentDaysOnHand, stockContext, type StockDates } from "@/lib/inventoryRisk"
@@ -31,12 +31,9 @@ export async function POST(req: NextRequest) {
       stockDates?: StockDates // v5.2: so days on hand match the Inventory cards
     }
 
-    if (
-      !process.env.GEMINI_API_KEY ||
-      process.env.GEMINI_API_KEY === "your_gemini_api_key_here"
-    ) {
+    if (geminiKeyMissing("scenario")) {
       return new Response(
-        JSON.stringify({ error: "Gemini API key not configured" }),
+        JSON.stringify({ error: AI_UNAVAILABLE_MESSAGE }),
         { status: 503, headers: { "Content-Type": "application/json" } }
       )
     }
@@ -160,10 +157,10 @@ Total response: 400-600 words.`
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         stream = await geminiClient.models.generateContentStream({
-          model: "gemini-2.5-flash",
+          model: GEMINI_MODEL,
           contents: prompt,
           config: {
-            thinkingConfig: { thinkingBudget: 0 },
+            thinkingConfig: geminiThinkingConfig(),
           },
         })
         break
@@ -180,6 +177,7 @@ Total response: 400-600 words.`
     }
 
     if (!stream) {
+      logGeminiError("scenario stream", lastError)
       const encoder = new TextEncoder()
       const fallback = isRateLimitError(lastError)
         ? "High demand right now — please wait 15 seconds and try again."
