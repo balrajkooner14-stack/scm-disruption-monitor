@@ -208,11 +208,22 @@ async function makeGeminiCallWithRetry(
         },
       })
 
-      const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? []
+      const candidate = response.candidates?.[0]
+      const chunks = candidate?.groundingMetadata?.groundingChunks ?? []
       const sources: GroundingSource[] = chunks
         .map(c => c.web)
         .filter((w): w is { title?: string; uri?: string } => !!w?.uri)
         .map(w => ({ title: w.title ?? w.uri!, uri: w.uri! }))
+
+      if (enableGoogleSearch) {
+        // Counts only: query text and titles can echo a customer's supplier categories.
+        const gm = candidate?.groundingMetadata
+        console.log(
+          `[Gemini] grounding model=${model} queries=${gm?.webSearchQueries?.length ?? 0} ` +
+          `chunks=${chunks.length} sources=${sources.length} metadata=${gm ? "yes" : "no"} ` +
+          `finish=${candidate?.finishReason ?? "-"} textLen=${(response.text ?? "").length}`
+        )
+      }
 
       return { result: response.text ?? "", sources }
 

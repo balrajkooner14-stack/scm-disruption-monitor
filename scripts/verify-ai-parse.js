@@ -61,6 +61,14 @@ const hasKeys = (obj, keys) => keys.every(k => obj[k] !== undefined && obj[k] !=
   check("radar (schema step): findings parse", Array.isArray(radar) && radar.length > 0, true);
   check("radar (schema step): at most 4", radar.length <= 4, true);
 
+  // The grounded step-1 prompt must ask for notes, never JSON: asked for a raw JSON array,
+  // gemini-3.5-flash-lite skipped Google Search in 11 of 15 runs (Dec 12, 2026).
+  const radarSrc = fs.readFileSync(path.join(__dirname, "../app/api/structural-risk-radar/route.ts"), "utf8");
+  const step1 = (radarSrc.match(/const prompt = `([\s\S]*?)`\n/) || [])[1] || "";
+  check("radar step 1 prompt found", step1.length > 0, true);
+  check("radar step 1 asks to search first", /Search before answering/.test(step1), true);
+  check("radar step 1 does not ask for JSON", /\bJSON\b|raw JSON|backticks/i.test(step1), false);
+
   // ScenarioPlanner streams raw text and turns "1. TITLE" lines into headings. Same
   // regex as components/ScenarioPlanner.tsx HEADING_RE (kept in step by hand).
   const HEADING_RE = /^\d\.\s+[A-Z][A-Z0-9 ,/&()'-]+(\(.*\))?:?$/;
