@@ -2132,6 +2132,20 @@ v5.4 — Gemini model setting (Dec 12, 2026). PR #4, branch fix/gemini-model. Th
   for all 5 profiles. Grounded calls now log "[Gemini] grounding model=… queries=N chunks=N sources=N metadata=yes|no
   finish=… textLen=N" (counts only). If grounding is unavailable, the card correctly stays empty rather than showing
   unsourced findings — do not remove that guard.
+- v5.5 Structural risk section: owner tested the Preview on Northgate (Dec 12, 2026): 3 items, each tied to the correct
+  supplier and product, Nittobo hidden; log "supplier check: curated kept=0 hidden=1, ai kept=3 dropped=0". Owner approved
+  the DashboardClient.tsx edit and curated items depending on the AI call. FOLLOW-UPS (not done):
+  (1) Severity inflation: all 3 Northgate items came back Critical. Tighten the rule in buildStructuringPrompt (and
+      enforce it in code in buildStructuralRiskItems, since the model inflates): Critical only when the affected
+      supplier's share is >= 25% AND a product depending on it is at or below its reorder point (use currentDaysOnHand,
+      not the stored inventoryDaysOnHand); otherwise Elevated or Watch.
+  (2) Wording: items said "sole supplier" when the profile only records a primary supplier (primarySupplierId; a
+      backupSupplierId may exist). The prompt should say "primary supplier" and forbid "sole"/"only" unless no backup
+      exists.
+  (3) The curated Taiwan/TSMC item never becomes a candidate for a "Microcontrollers" supplier: the keyword filter
+      (relevantStructuralRisks, word-token overlap) misses it. Add related terms (microcontrollers, MCUs, ICs) to its
+      affectedCategories. Note the item is about sub-7nm logic and most MCUs are mature-node, so the structuring call's
+      judgment then decides whether it applies; check on Northgate that it is not shown by keyword alone.
 - NEXT SESSION FIRST: owner re-tests email-code sign-up on production with a never-used email (ideally through
   onboarding to First light). Then verify in Supabase: new auth.users row, last_sign_in_at set, profiles row with
   onboarding.completedAt. That also covers the never-browser-tested signed-in onboarding save. Then push this
